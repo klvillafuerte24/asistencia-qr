@@ -1,2 +1,2 @@
 # asistencia-qr
-Sistema de asistencia con QR, ubicación y Supabase
+Sistema de asistencia con QR, ubicación y Supabase 
