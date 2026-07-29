@@ -1,0 +1,1831 @@
+// SUPABASE CREDENTIALS DIRECTLY INTEGRATED
+const SUPABASE_URL = "https://rdnrelktneeqnfqropsc.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJkbnJlbGt0bmVlcW5mcXJvcHNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyNTcwMjIsImV4cCI6MjEwMDgzMzAyMn0.1lWvAl1BWovJT_KZOONNmXjRAfespGxQXt2y0d8W1xs"; 
+
+// GLOBAL APP STATE
+const state = {
+  currentUser: null,
+  activeRoleTab: 'profesor',
+  activeTab: 'clase',
+  sessionActive: false,
+  sessionToken: null,
+  sessionId: null,
+  timerInterval: null,
+  pollInterval: null,
+  attendanceCodeInterval: null,
+  secondsLeft: 900, // 15 MINUTOS (900 SEGUNDOS)
+  selectedGroupId: null,
+  reportGroupId: null,
+  resetStudentTargetId: null,
+
+  // Classroom GPS Location Reference
+  schoolLocation: {
+    lat: null,
+    lng: null,
+    radiusM: 150,
+    accuracyM: null
+  },
+
+  studentCurrentGps: {
+    lat: null,
+    lng: null,
+    accuracy: null
+  },
+
+  gpsVerification: {
+    status: 'idle',
+    verified: false,
+    distanceM: null,
+    accuracyM: null,
+    checkedAt: null
+  },
+
+  supabaseClient: null,
+  groups: [],
+  allSystemStudents: []
+};
+
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  let bgColor = "bg-slate-800 text-white";
+  if (type === 'success') bgColor = "bg-emerald-600 text-white";
+  if (type === 'error') bgColor = "bg-sangria-600 text-white";
+  if (type === 'warning') bgColor = "bg-amber-600 text-white";
+
+  toast.className = `px-4 py-3 rounded-2xl shadow-xl text-xs font-bold transition-all duration-300 transform translate-y-4 opacity-0 pointer-events-auto flex items-center space-x-2 ${bgColor}`;
+  toast.innerHTML = `<span>${message}</span>`;
+
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.classList.remove('translate-y-4', 'opacity-0');
+  }, 10);
+
+  setTimeout(() => {
+    toast.classList.add('opacity-0', 'translate-y-4');
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+
+window.addEventListener('DOMContentLoaded', async () => {
+  initQR();
+  loadStoredSettings();
+  initSupabaseAutoConnect();
+  checkUrlQueryParamsForQR();
+  
+  const savedUser = localStorage.getItem('asistencia_user');
+  if (savedUser) {
+    try {
+      state.currentUser = JSON.parse(savedUser);
+      await loadGroupsData();
+      finalizeLogin(false);
+    } catch(e) {
+      localStorage.removeItem('asistencia_user');
+    }
+  }
+});
+
+function loadStoredSettings() {
+  const savedGps = localStorage.getItem('school_gps');
+  if (savedGps) {
+    try {
+      state.schoolLocation = JSON.parse(savedGps);
+    } catch(e){}
+  }
+  if (state.schoolLocation.lat) document.getElementById('cfgLat').value = state.schoolLocation.lat;
+  if (state.schoolLocation.lng) document.getElementById('cfgLng').value = state.schoolLocation.lng;
+  document.getElementById('cfgRadio').value = state.schoolLocation.radiusM || 150;
+
+  updateGpsUIInformation();
+}
+
+function updateGpsUIInformation() {
+  const teacherTxt = document.getElementById('txtTeacherGpsCoords');
+  const teacherCoordsStr = (state.schoolLocation.lat && state.schoolLocation.lng) 
+    ? `${state.schoolLocation.lat.toFixed(5)}, ${state.schoolLocation.lng.toFixed(5)} (Radio: ${state.schoolLocation.radiusM || 150}m)`
+    : 'No configurado (Haz clic en 📍 arriba)';
+
+  if (teacherTxt) teacherTxt.innerText = teacherCoordsStr;
+}
+
+function initSupabaseAutoConnect() {
+  const loginInd = document.getElementById('loginDbIndicator');
+  const headerBadge = document.getElementById('supabaseStatusBadge');
+
+  let cleanUrl = (SUPABASE_URL || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1\/?$/i, "");
+  const cleanKey = (SUPABASE_ANON_KEY || "").trim().replace(/^["']|["']$/g, '');
+
+  if (cleanUrl && cleanKey && window.supabase) {
+    try {
+      state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
+
+      if (loginInd) {
+        loginInd.className = "inline-flex items-center px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold rounded-full";
+        loginInd.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span><span>✅ Base de Datos Supabase Conectada</span>`;
+      }
+      if (headerBadge) headerBadge.classList.remove('hidden');
+
+    } catch (e) {
+      console.error("Error al conectar con Supabase:", e);
+      if (loginInd) {
+        loginInd.className = "inline-flex items-center px-3 py-1 bg-sangria-50 border border-sangria-200 text-sangria-700 text-xs font-bold rounded-full";
+        loginInd.innerHTML = `<span class="w-2 h-2 rounded-full bg-sangria-500 mr-2"></span><span>❌ Error al conectar a Supabase</span>`;
+      }
+    }
+  }
+}
+
+function checkUrlQueryParamsForQR() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlToken = urlParams.get('token');
+  const urlGroup = urlParams.get('grupo');
+  const urlLat = Number(urlParams.get('lat'));
+  const urlLng = Number(urlParams.get('lng'));
+  const urlRadius = Number(urlParams.get('radio'));
+
+  if (urlToken && urlGroup) {
+    state.selectedGroupId = urlGroup;
+    state.sessionToken = urlToken;
+
+    if (Number.isFinite(urlLat) && Number.isFinite(urlLng)) {
+      const urlTeacherAccuracy = Number(urlParams.get('acc'));
+      state.schoolLocation = {
+        lat: urlLat,
+        lng: urlLng,
+        radiusM: Number.isFinite(urlRadius) && urlRadius > 0 ? urlRadius : 150,
+        accuracyM: Number.isFinite(urlTeacherAccuracy) && urlTeacherAccuracy >= 0 ? urlTeacherAccuracy : null
+      };
+    }
+  }
+}
+
+function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+  if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return Infinity;
+  lat1 = Number(lat1); lon1 = Number(lon1);
+  lat2 = Number(lat2); lon2 = Number(lon2);
+  if (isNaN(lat1) || isNaN(lon1) || isNaN(lat2) || isNaN(lon2)) return Infinity;
+
+  const R = 6371000;
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * 
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+
+  const clampA = Math.min(1, Math.max(0, a));
+  const c = 2 * Math.atan2(Math.sqrt(clampA), Math.sqrt(Math.min(1, Math.max(0, 1 - clampA))));
+  return Math.round(R * c);
+}
+
+function switchAuthRole(role) {
+  state.activeRoleTab = role;
+  const btnDocente = document.getElementById('btnRoleDocente');
+  const btnAlumno = document.getElementById('btnRoleAlumno');
+  const formDocente = document.getElementById('formDocenteLogin');
+  const formAlumno = document.getElementById('formAlumnoContainer');
+
+  if (role === 'profesor') {
+    btnDocente.className = "flex-1 py-2.5 rounded-xl bg-white text-cornflower-700 shadow-sm transition flex items-center justify-center space-x-2 font-bold";
+    btnAlumno.className = "flex-1 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 transition flex items-center justify-center space-x-2 font-bold";
+    formDocente.classList.remove('hidden');
+    formAlumno.classList.add('hidden');
+  } else {
+    btnDocente.className = "flex-1 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 transition flex items-center justify-center space-x-2 font-bold";
+    btnAlumno.className = "flex-1 py-2.5 rounded-xl bg-white text-olive-700 shadow-sm transition flex items-center justify-center space-x-2 font-bold";
+    formDocente.classList.add('hidden');
+    formAlumno.classList.remove('hidden');
+  }
+}
+
+function switchAlumnoMode(mode) {
+  const btnLogin = document.getElementById('btnSubTabLogin');
+  const btnReg = document.getElementById('btnSubTabRegister');
+  const formLogin = document.getElementById('formAlumnoLogin');
+  const formReg = document.getElementById('formAlumnoRegister');
+
+  if (mode === 'login') {
+    btnLogin.className = "pb-2 px-3 border-b-2 border-cornflower-500 text-cornflower-700 font-bold";
+    btnReg.className = "pb-2 px-3 text-slate-400 hover:text-slate-600 font-bold";
+    formLogin.classList.remove('hidden');
+    formReg.classList.add('hidden');
+  } else {
+    btnLogin.className = "pb-2 px-3 text-slate-400 hover:text-slate-600 font-bold";
+    btnReg.className = "pb-2 px-3 border-b-2 border-peach-500 text-peach-600 font-bold";
+    formLogin.classList.add('hidden');
+    formReg.classList.remove('hidden');
+  }
+}
+
+function finalizeLogin(saveToStorage = false) {
+  if (!state.currentUser) return;
+
+  if (saveToStorage) {
+    localStorage.setItem('asistencia_user', JSON.stringify(state.currentUser));
+  } else {
+    localStorage.removeItem('asistencia_user');
+  }
+
+  document.getElementById('view-login').classList.add('hidden');
+  document.getElementById('appHeader').classList.remove('hidden');
+
+  const nameDisplay = state.currentUser.name || state.currentUser.email || state.currentUser.matricula || 'Usuario';
+  document.getElementById('txtProfileName').innerText = nameDisplay;
+
+  const roleTxt = document.getElementById('txtHeaderRole');
+  if (roleTxt) {
+    roleTxt.innerText = state.currentUser.role === 'profesor' ? 'Panel Docente' : 'Portal Alumno';
+  }
+
+  renderNavTabs();
+  populateGroupSelectors();
+
+  if (state.currentUser.role === 'profesor') {
+    navigateTab('clase');
+  } else {
+    navigateTab('mis-clases');
+  }
+}
+
+async function submitDocenteLogin(e) {
+  e.preventDefault();
+  const email = document.getElementById('inputDocenteEmail').value.trim();
+  const pass = document.getElementById('inputDocentePass').value.trim();
+  const remember = document.getElementById('chkRememberDocente')?.checked || false;
+
+  if (!email || !pass) return showToast("Por favor ingresa tu correo y contraseña.", "warning");
+
+  if (state.supabaseClient) {
+    try {
+      const { data } = await state.supabaseClient
+        .from('profesores')
+        .select('*')
+        .ilike('email', email)
+        .maybeSingle();
+
+      if (data) {
+        state.currentUser = { id: data.id, name: data.nombre, email: data.email, role: 'profesor' };
+      } else {
+        const { data: newProf } = await state.supabaseClient
+          .from('profesores')
+          .insert([{ nombre: email.split('@')[0], email: email }])
+          .select()
+          .single();
+
+        if (newProf) {
+          state.currentUser = { id: newProf.id, name: newProf.nombre, email: newProf.email, role: 'profesor' };
+        }
+      }
+    } catch(err) { console.error("Error autenticando docente:", err); }
+  }
+
+  await loadGroupsData();
+  finalizeLogin(remember);
+  showToast(`¡Bienvenido docente ${state.currentUser.name}!`, "success");
+}
+
+async function submitAlumnoLogin(e) {
+  e.preventDefault();
+  const input = document.getElementById('inputAlumnoMatricula').value.trim().toUpperCase();
+  const pass = document.getElementById('inputAlumnoPass').value.trim();
+  const remember = document.getElementById('chkRememberAlumno')?.checked || false;
+
+  if (!input || !pass) return showToast("Ingresa tu ID / Matrícula o Correo.", "warning");
+
+  if (state.supabaseClient) {
+    try {
+      const { data } = await state.supabaseClient
+        .from('alumnos')
+        .select('*')
+        .or(`matricula.ilike.${input},email.ilike.${input}`)
+        .maybeSingle();
+
+      if (data) {
+        state.currentUser = { id: data.id, name: data.nombre_completo, matricula: data.matricula, email: data.email, role: 'alumno' };
+      } else {
+        return showToast("No se encontró ningún alumno con ese ID.", "error");
+      }
+    } catch(err) {
+      return showToast("Error de conexión con Supabase.", "error");
+    }
+  }
+
+  await loadGroupsData();
+  finalizeLogin(remember);
+  showToast(`¡Bienvenido alumno ${state.currentUser.name}!`, "success");
+}
+
+async function submitAlumnoRegister(e) {
+  e.preventDefault();
+  const name = document.getElementById('inputRegNombre').value.trim();
+  const mat = document.getElementById('inputRegMatricula').value.trim().toUpperCase();
+  const email = document.getElementById('inputRegEmail').value.trim();
+  const pass = document.getElementById('inputRegPass').value.trim();
+
+  if (!name || !mat || !pass) return showToast("Completa los campos obligatorios.", "warning");
+
+  if (state.supabaseClient) {
+    try {
+      const { data, error } = await state.supabaseClient
+        .from('alumnos')
+        .insert([{
+          matricula: mat,
+          nombre_completo: name,
+          email: email || `${mat.toLowerCase()}@utec.edu.mx`
+        }])
+        .select()
+        .single();
+
+      if (error) {
+        return showToast(`Error Supabase: ${error.message}`, "error");
+      } else if (data) {
+        state.currentUser = { id: data.id, name: data.nombre_completo, matricula: data.matricula, email: data.email, role: 'alumno' };
+        showToast(`¡Perfil guardado en Supabase!`, "success");
+      }
+    } catch(err) { return; }
+  }
+
+  await loadGroupsData();
+
+  if (state.selectedGroupId) {
+    const grp = state.groups.find(g => g.id === state.selectedGroupId);
+    if (grp) {
+      let st = grp.alumnos.find(a => a.id === state.currentUser.id);
+      if (!st) {
+        st = {
+          id: state.currentUser.id,
+          nombre: state.currentUser.name,
+          matricula: state.currentUser.matricula,
+          email: state.currentUser.email,
+          estado: 'falta',
+          hora: '--:--',
+          deviceId: '-',
+          sospechoso: false
+        };
+        grp.alumnos.push(st);
+      }
+    }
+  }
+
+  finalizeLogin(true);
+}
+
+async function closeExpiredActiveSessions() {
+  if (!state.supabaseClient) return;
+
+  const expirationLimitMs = 15 * 60 * 1000;
+  const nowMs = Date.now();
+
+  try {
+    const { data: activeSessions, error } = await state.supabaseClient
+      .from('sesiones')
+      .select('id, fecha, creado_en, estado')
+      .eq('estado', 'activa');
+
+    if (error) throw error;
+    if (!Array.isArray(activeSessions) || activeSessions.length === 0) return;
+
+    const expiredIds = activeSessions
+      .filter(session => {
+        const startedAtMs = new Date(session.fecha || session.creado_en).getTime();
+        return Number.isFinite(startedAtMs) && (nowMs - startedAtMs) >= expirationLimitMs;
+      })
+      .map(session => session.id);
+
+    if (expiredIds.length > 0) {
+      await state.supabaseClient
+        .from('sesiones')
+        .update({ estado: 'cerrada' })
+        .in('id', expiredIds);
+    }
+  } catch (error) {
+    console.error('Error cerrando sesiones vencidas:', error);
+  }
+}
+
+async function loadGroupsData() {
+  if (state.supabaseClient) {
+    try {
+      const { data: dbGroups } = await state.supabaseClient.from('grupos').select('*');
+      const { data: dbAlumnos } = await state.supabaseClient.from('alumnos').select('*');
+      const { data: dbInscripciones } = await state.supabaseClient.from('inscripciones').select('*');
+
+      state.allSystemStudents = dbAlumnos || [];
+
+      if (dbGroups) {
+        state.groups = dbGroups.map(g => {
+          const groupEnrollments = (dbInscripciones || []).filter(i => i.grupo_id === g.id);
+          const enrolledStudents = groupEnrollments.map(i => {
+            const al = (dbAlumnos || []).find(a => a.id === i.alumno_id) || {};
+            return {
+              id: al.id || i.alumno_id,
+              nombre: al.nombre_completo || 'Alumno Registrado',
+              matricula: al.matricula || 'N/A',
+              email: al.email || 'N/A',
+              estado: 'falta',
+              hora: '--:--',
+              deviceId: '-',
+              sospechoso: false
+            };
+          });
+
+          return {
+            id: g.id,
+            materia: g.nombre_materia,
+            grupo: g.nombre_grupo,
+            codigo: g.periodo || g.id.slice(0, 6),
+            profesorId: g.profesor_id,
+            alumnos: enrolledStudents
+          };
+        });
+      }
+
+      await closeExpiredActiveSessions();
+
+      const { data: dbSesionActiva } = await state.supabaseClient
+        .from('sesiones')
+        .select('*')
+        .eq('estado', 'activa')
+        .order('fecha', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (dbSesionActiva) {
+        const createdAt = new Date(dbSesionActiva.fecha || dbSesionActiva.creado_en).getTime();
+        const now = new Date().getTime();
+        const elapsedSecs = Math.floor((now - createdAt) / 1000);
+
+        if (elapsedSecs >= 900) {
+          await state.supabaseClient.from('sesiones').update({ estado: 'cerrada' }).eq('id', dbSesionActiva.id);
+          state.sessionActive = false;
+          state.sessionId = null;
+          state.sessionToken = null;
+        } else {
+          state.sessionActive = true;
+          state.selectedGroupId = dbSesionActiva.grupo_id;
+          state.sessionId = dbSesionActiva.id;
+          state.sessionToken = dbSesionActiva.token_qr;
+          state.secondsLeft = 900 - elapsedSecs;
+        }
+      } else {
+        state.sessionActive = false;
+        state.sessionId = null;
+        state.sessionToken = null;
+      }
+
+    } catch(e) { console.error("Error cargando Supabase:", e); }
+  }
+
+  if (!state.selectedGroupId && state.groups.length > 0) {
+    state.selectedGroupId = state.groups[0].id;
+  }
+  if (!state.reportGroupId && state.groups.length > 0) {
+    state.reportGroupId = state.groups[0].id;
+  }
+}
+
+function logout() {
+  if (state.sessionActive && state.currentUser?.role === 'profesor') {
+    stopClassSession();
+  }
+  localStorage.removeItem('asistencia_user');
+  state.currentUser = null;
+  document.getElementById('appHeader').classList.add('hidden');
+  document.getElementById('view-login').classList.remove('hidden');
+  hideAllViews();
+  showToast("Sesión cerrada.", "info");
+}
+
+function renderNavTabs() {
+  const nav = document.getElementById('navTabsContainer');
+  const btnGps = document.getElementById('btnConfigUbicacion');
+  nav.innerHTML = '';
+
+  if (state.currentUser && state.currentUser.role === 'profesor') {
+    if (btnGps) btnGps.classList.remove('hidden');
+    nav.innerHTML = `
+      <button onclick="navigateTab('clase')" id="tab-clase" class="px-3.5 py-2 rounded-xl transition-all duration-200 flex items-center space-x-2 bg-white text-cornflower-700 shadow-md font-bold">
+        <i class="fa-solid fa-chalkboard-user"></i>
+        <span class="hidden sm:inline">Clase Activa</span>
+      </button>
+      <button onclick="navigateTab('gestion')" id="tab-gestion" class="px-3.5 py-2 rounded-xl transition-all duration-200 flex items-center space-x-2 text-white hover:bg-white/10 font-bold">
+        <i class="fa-solid fa-folder-plus"></i>
+        <span class="hidden sm:inline">Códigos y Alumnos</span>
+      </button>
+      <button onclick="navigateTab('reportes')" id="tab-reportes" class="px-3.5 py-2 rounded-xl transition-all duration-200 flex items-center space-x-2 text-white hover:bg-white/10 font-bold">
+        <i class="fa-solid fa-chart-pie"></i>
+        <span class="hidden sm:inline">Reportes</span>
+      </button>
+    `;
+  } else {
+    if (btnGps) btnGps.classList.add('hidden');
+    nav.innerHTML = `
+      <button onclick="navigateTab('mis-clases')" id="tab-mis-clases" class="px-3.5 py-2 rounded-xl transition-all duration-200 flex items-center space-x-2 bg-white text-cornflower-700 shadow-md font-bold">
+        <i class="fa-solid fa-mobile-screen"></i>
+        <span>Asistencia</span>
+      </button>
+    `;
+  }
+}
+
+function hideAllViews() {
+  document.getElementById('view-profesor-clase').classList.add('hidden');
+  document.getElementById('view-profesor-gestion').classList.add('hidden');
+  document.getElementById('view-alumno').classList.add('hidden');
+  document.getElementById('view-reportes').classList.add('hidden');
+}
+
+function navigateTab(tab) {
+  state.activeTab = tab;
+  hideAllViews();
+
+  const tabs = document.querySelectorAll('#navTabsContainer button');
+  tabs.forEach(t => t.className = "px-3.5 py-2 rounded-xl transition-all duration-200 flex items-center space-x-2 text-white hover:bg-white/10 font-bold");
+
+  const activeBtn = document.getElementById(`tab-${tab}`);
+  if (activeBtn) activeBtn.className = "px-3.5 py-2 rounded-xl transition-all duration-200 flex items-center space-x-2 bg-white text-cornflower-700 shadow-md font-bold";
+
+  if (tab === 'clase') {
+    document.getElementById('view-profesor-clase').classList.remove('hidden');
+    renderLiveList();
+  } else if (tab === 'gestion') {
+    document.getElementById('view-profesor-gestion').classList.remove('hidden');
+    renderManagementView();
+  } else if (tab === 'mis-clases') {
+    document.getElementById('view-alumno').classList.remove('hidden');
+    renderStudentPortal();
+  } else if (tab === 'reportes') {
+    document.getElementById('view-reportes').classList.remove('hidden');
+    populateReportGroupSelector();
+    renderReports();
+  }
+}
+
+function populateGroupSelectors() {
+  const sel = document.getElementById('selectMateria');
+  if (!sel) return;
+  sel.innerHTML = '';
+  state.groups.forEach(g => {
+    const opt = document.createElement('option');
+    opt.value = g.id;
+    opt.innerText = `${g.materia} · ${g.grupo} (Código: ${g.codigo})`;
+    sel.appendChild(opt);
+  });
+  if (state.groups.length > 0) {
+    sel.value = state.selectedGroupId;
+    updateHeroGroupCodeDisplay();
+  }
+}
+
+function populateReportGroupSelector() {
+  const sel = document.getElementById('selectReportMateria');
+  if (!sel) return;
+  sel.innerHTML = '';
+  state.groups.forEach(g => {
+    const opt = document.createElement('option');
+    opt.value = g.id;
+    opt.innerText = `${g.materia} · ${g.grupo}`;
+    sel.appendChild(opt);
+  });
+  
+  if (!state.reportGroupId && state.groups.length > 0) {
+    state.reportGroupId = state.selectedGroupId || state.groups[0].id;
+  }
+  sel.value = state.reportGroupId;
+}
+
+function onReportMateriaChange() {
+  const sel = document.getElementById('selectReportMateria');
+  if (sel) {
+    state.reportGroupId = sel.value;
+    renderReports();
+  }
+}
+
+function updateHeroGroupCodeDisplay() {
+  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  const codeDisplay = document.getElementById('heroGroupCodeDisplay');
+  if (codeDisplay && grp) {
+    codeDisplay.innerText = grp.codigo;
+  }
+}
+
+let qrCodeObj = null;
+
+function initQR() {
+  const el = document.getElementById('qrcode');
+  if (!el) return;
+  el.innerHTML = '';
+  qrCodeObj = new QRCode(el, {
+    text: window.location.href,
+    width: 170,
+    height: 170,
+    colorDark: "#2b51cc",
+    colorLight: "#ffffff",
+    correctLevel: QRCode.CorrectLevel.H
+  });
+}
+
+const ATTENDANCE_CODE_PERIOD_MS = 60000;
+const ATTENDANCE_CODE_GRACE_MS = 10000;
+
+function hashAttendanceCodeSeed(seed) {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function getAttendanceCode(token, windowIndex = Math.floor(Date.now() / ATTENDANCE_CODE_PERIOD_MS)) {
+  if (!token) return null;
+  const value = hashAttendanceCodeSeed(`${token}|${windowIndex}`) % 10000;
+  return String(value).padStart(4, '0');
+}
+
+function updateTeacherAttendanceCodeDisplay() {
+  const codeElement = document.getElementById('txtAttendanceCode');
+  const countdownElement = document.getElementById('txtAttendanceCodeCountdown');
+  if (!codeElement || !countdownElement) return;
+
+  if (!state.sessionActive || !state.sessionToken) {
+    codeElement.innerText = '----';
+    countdownElement.innerText = '01:00';
+    return;
+  }
+
+  const now = Date.now();
+  const remainingSeconds = Math.ceil((ATTENDANCE_CODE_PERIOD_MS - (now % ATTENDANCE_CODE_PERIOD_MS)) / 1000);
+  codeElement.innerText = getAttendanceCode(state.sessionToken);
+  countdownElement.innerText = `00:${String(remainingSeconds).padStart(2, '0')}`;
+}
+
+function startAttendanceCodeClock() {
+  if (state.attendanceCodeInterval) clearInterval(state.attendanceCodeInterval);
+  updateTeacherAttendanceCodeDisplay();
+  state.attendanceCodeInterval = setInterval(updateTeacherAttendanceCodeDisplay, 1000);
+}
+
+function stopAttendanceCodeClock() {
+  if (state.attendanceCodeInterval) clearInterval(state.attendanceCodeInterval);
+  state.attendanceCodeInterval = null;
+  updateTeacherAttendanceCodeDisplay();
+}
+
+function validateAttendanceCode(enteredCode) {
+  const normalized = String(enteredCode || '').trim();
+  if (!/^\d{4}$/.test(normalized) || !state.sessionToken) return false;
+
+  const now = Date.now();
+  const currentWindow = Math.floor(now / ATTENDANCE_CODE_PERIOD_MS);
+  if (normalized === getAttendanceCode(state.sessionToken, currentWindow)) return true;
+
+  const elapsedInWindow = now % ATTENDANCE_CODE_PERIOD_MS;
+  return elapsedInWindow <= ATTENDANCE_CODE_GRACE_MS &&
+    normalized === getAttendanceCode(state.sessionToken, currentWindow - 1);
+}
+
+async function generateNewToken() {
+  const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+  state.sessionToken = `QR-${rand}`;
+  
+  const baseUrl = window.location.origin + window.location.pathname;
+  const qrParams = new URLSearchParams({
+    grupo: state.selectedGroupId,
+    token: state.sessionToken
+  });
+
+  if (Number.isFinite(Number(state.schoolLocation.lat)) && Number.isFinite(Number(state.schoolLocation.lng))) {
+    qrParams.set('lat', String(state.schoolLocation.lat));
+    qrParams.set('lng', String(state.schoolLocation.lng));
+    qrParams.set('radio', String(state.schoolLocation.radiusM || 150));
+    if (Number.isFinite(Number(state.schoolLocation.accuracyM))) {
+      qrParams.set('acc', String(Math.round(Number(state.schoolLocation.accuracyM))));
+    }
+  }
+
+  const scanUrl = `${baseUrl}?${qrParams.toString()}`;
+
+  if (qrCodeObj) {
+    qrCodeObj.clear();
+    qrCodeObj.makeCode(scanUrl);
+  }
+  document.getElementById('txtTokenCode').innerText = state.sessionToken;
+
+  if (state.supabaseClient && state.selectedGroupId) {
+    try {
+      const { data } = await state.supabaseClient
+        .from('sesiones')
+        .insert([{
+          grupo_id: state.selectedGroupId,
+          token_qr: state.sessionToken,
+          estado: 'activa'
+        }])
+        .select()
+        .single();
+
+      if (data) {
+        state.sessionId = data.id;
+      }
+    } catch(e) { console.error(e); }
+  }
+}
+
+function startClassSession() {
+  if (!state.selectedGroupId) return showToast("Crea una materia primero.", "warning");
+
+  state.sessionActive = true;
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStop').disabled = false;
+
+  document.getElementById('qrPlaceholder').classList.add('hidden');
+  document.getElementById('qrActiveContainer').classList.remove('hidden');
+
+  const badge = document.getElementById('statusBadge');
+  badge.className = "h-11 px-3 rounded-2xl bg-olive-100 border border-olive-200 text-olive-600 text-xs font-bold flex items-center justify-between";
+  badge.innerHTML = '<span>Paso de Lista Activo</span><span class="w-2.5 h-2.5 rounded-full bg-olive-500 animate-pulse"></span>';
+
+  generateNewToken().then(() => startAttendanceCodeClock());
+  state.secondsLeft = 900;
+
+  if (state.timerInterval) clearInterval(state.timerInterval);
+  state.timerInterval = setInterval(() => {
+    state.secondsLeft--;
+    const ring = document.getElementById('ringProgress');
+    const pct = (state.secondsLeft / 900) * 100;
+    ring.setAttribute('stroke-dasharray', `${pct}, 100`);
+
+    if (state.secondsLeft <= 0) {
+      stopClassSession();
+      showToast("La sesión de 15 minutos ha finalizado automáticamente.", "info");
+      return;
+    }
+
+    const mins = Math.floor(state.secondsLeft / 60);
+    const secs = state.secondsLeft % 60;
+    const formattedTime = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+
+    document.getElementById('txtSeconds').innerText = formattedTime;
+    document.getElementById('txtSecondsLabel').innerText = formattedTime;
+  }, 1000);
+
+  if (state.pollInterval) clearInterval(state.pollInterval);
+  state.pollInterval = setInterval(fetchLiveAttendancesFromSupabase, 2000);
+  showToast("Paso de lista iniciado. QR activo por 15 minutos.", "success");
+}
+
+async function fetchLiveAttendancesFromSupabase() {
+  if (!state.sessionActive || !state.supabaseClient || !state.sessionId) return;
+
+  try {
+    const { data: dbAsist } = await state.supabaseClient
+      .from('asistencias')
+      .select('*')
+      .eq('sesion_id', state.sessionId);
+
+    const { data: dbAlumnos } = await state.supabaseClient.from('alumnos').select('*');
+    const grp = state.groups.find(g => g.id === state.selectedGroupId);
+    if (!grp) return;
+
+    if (dbAsist) {
+      dbAsist.forEach(asist => {
+        let st = grp.alumnos.find(a => a.id === asist.alumno_id);
+        if (!st) {
+          const al = (dbAlumnos || []).find(a => a.id === asist.alumno_id) || {};
+          st = {
+            id: asist.alumno_id,
+            nombre: al.nombre_completo || 'Alumno Registrado',
+            matricula: al.matricula || 'N/A',
+            email: al.email || 'N/A',
+            estado: asist.estado || 'presente',
+            hora: asist.fecha_registro ? new Date(asist.fecha_registro).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--',
+            deviceId: asist.device_id || '-',
+            sospechoso: asist.es_sospechoso || false
+          };
+          grp.alumnos.push(st);
+        } else {
+          st.estado = asist.estado || 'presente';
+          st.hora = asist.fecha_registro ? new Date(asist.fecha_registro).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : st.hora;
+          st.sospechoso = asist.es_sospechoso || false;
+        }
+      });
+
+      renderLiveList();
+    }
+  } catch(e) { console.error("Error sincronizando lista:", e); }
+}
+
+async function stopClassSession() {
+  state.sessionActive = false;
+  clearInterval(state.timerInterval);
+  stopAttendanceCodeClock();
+  if (state.pollInterval) clearInterval(state.pollInterval);
+
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnStop').disabled = true;
+
+  document.getElementById('qrPlaceholder').classList.remove('hidden');
+  document.getElementById('qrActiveContainer').classList.add('hidden');
+
+  const badge = document.getElementById('statusBadge');
+  badge.className = "h-11 px-3 rounded-2xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold flex items-center justify-between";
+  badge.innerHTML = '<span>Inactiva / Cerrada</span><span class="w-2 h-2 rounded-full bg-slate-400"></span>';
+
+  if (state.supabaseClient && state.sessionId) {
+    try {
+      await state.supabaseClient
+        .from('sesiones')
+        .update({ estado: 'cerrada' })
+        .eq('id', state.sessionId);
+    } catch (error) {
+      console.error('Error cerrando la sesión en Supabase:', error);
+      showToast('La clase se cerró localmente, pero no se pudo actualizar la base de datos.', 'warning');
+    }
+  }
+
+  state.sessionId = null;
+  state.sessionToken = null;
+  state.secondsLeft = 0;
+
+  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  let cPres = 0, cFalt = 0;
+  if (grp) {
+    grp.alumnos.forEach(st => {
+      if (st.estado === 'presente') cPres++;
+      else cFalt++;
+    });
+  }
+
+  const total = cPres + cFalt;
+  const pct = total > 0 ? Math.round((cPres / total) * 100) : 0;
+
+  document.getElementById('summaryClassName').innerText = grp ? `${grp.materia} · ${grp.grupo}` : 'Clase Finalizada';
+  document.getElementById('summaryPresentes').innerText = cPres;
+  document.getElementById('summaryFaltas').innerText = cFalt;
+  document.getElementById('summaryPct').innerText = `${pct}%`;
+  document.getElementById('modalSummaryClose').classList.remove('hidden');
+
+  renderLiveList();
+}
+
+function closeSummaryModal() {
+  document.getElementById('modalSummaryClose').classList.add('hidden');
+}
+
+function switchClassGroup() {
+  state.selectedGroupId = document.getElementById('selectMateria').value;
+  updateHeroGroupCodeDisplay();
+  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  if (grp) {
+    grp.alumnos.forEach(st => {
+      st.estado = 'falta';
+      st.hora = '--:--';
+      st.deviceId = '-';
+      st.sospechoso = false;
+    });
+  }
+  renderLiveList();
+}
+
+function renderLiveList() {
+  const tbody = document.getElementById('tblAsistenciaBody');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  if (!grp) return;
+
+  let cPresente = 0, cFalta = 0, cAlertas = 0;
+
+  grp.alumnos.forEach(st => {
+    if (st.estado === 'presente') cPresente++;
+    if (st.estado === 'falta') cFalta++;
+    if (st.sospechoso) cAlertas++;
+
+    let badgeStyle = "bg-sangria-100 text-sangria-600 border-sangria-200";
+    if (st.estado === 'presente') badgeStyle = "bg-olive-100 text-olive-600 border-olive-200";
+
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-cream-50 transition";
+    tr.innerHTML = `
+      <td class="p-3.5 font-semibold text-slate-900">
+        ${st.nombre}
+        ${st.sospechoso ? '<i class="fa-solid fa-triangle-exclamation text-amber-500 ml-1" title="Alerta GPS"></i>' : ''}
+      </td>
+      <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
+      <td class="p-3.5 font-mono text-slate-700">${st.hora}</td>
+      <td class="p-3.5">
+        <span class="px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase ${badgeStyle}">
+          ${st.estado}
+        </span>
+      </td>
+      <td class="p-3.5 text-right">
+        <button onclick="manualSetAttendance('${st.id}', '${st.estado === 'presente' ? 'falta' : 'presente'}')" class="px-3 py-1 bg-cornflower-50 hover:bg-cornflower-100 text-cornflower-700 border border-cornflower-200 rounded-lg text-[10px] font-bold transition">
+          <i class="fa-solid fa-repeat mr-1"></i> ${st.estado === 'presente' ? 'Marcar Falta' : 'Marcar Presente'}
+        </button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const heroCnt = document.getElementById('heroRegisteredCount');
+  if (heroCnt) heroCnt.innerText = cPresente;
+
+  document.getElementById('cntPresentes').innerText = cPresente;
+  document.getElementById('cntFaltas').innerText = cFalta;
+  document.getElementById('cntAlertas').innerText = cAlertas;
+}
+
+async function manualSetAttendance(studentId, newStatus) {
+  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  if (!grp) return;
+
+  const student = grp.alumnos.find(a => a.id === studentId);
+  if (!student) return;
+
+  student.estado = newStatus;
+  student.hora = newStatus === 'presente' ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
+  student.sospechoso = false;
+
+  if (state.supabaseClient && state.sessionId) {
+    try {
+      await state.supabaseClient.from('asistencias').delete().eq('sesion_id', state.sessionId).eq('alumno_id', studentId);
+      if (newStatus === 'presente') {
+        await state.supabaseClient.from('asistencias').insert([{
+          sesion_id: state.sessionId,
+          alumno_id: studentId,
+          estado: 'presente',
+          device_id: 'AJUSTE_DOCENTE',
+          es_sospechoso: false
+        }]);
+      }
+      showToast(`Asistencia de ${student.nombre} actualizada a: ${newStatus.toUpperCase()}`, "success");
+    } catch(e) { console.error("Error ajustando asistencia manual:", e); }
+  } else {
+    showToast(`Asistencia ajustada a: ${newStatus.toUpperCase()}`, "info");
+  }
+
+  renderLiveList();
+}
+
+function filterLiveList() {
+  const q = document.getElementById('searchFilter').value.toLowerCase();
+  const rows = document.querySelectorAll('#tblAsistenciaBody tr');
+  rows.forEach(r => {
+    r.style.display = r.innerText.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+function renderManagementView() {
+  const container = document.getElementById('groupCardsContainer');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (state.groups.length === 0) {
+    container.innerHTML = `<div class="p-4 bg-white rounded-2xl border border-cream-200 text-xs text-slate-500">No hay materias creadas. Haz clic en "Crear Nueva Materia".</div>`;
+    return;
+  }
+
+  state.groups.forEach(g => {
+    const isSelected = g.id === state.selectedGroupId;
+    const card = document.createElement('div');
+    card.onclick = () => {
+      state.selectedGroupId = g.id;
+      renderManagementView();
+    };
+    card.className = `p-4 rounded-2xl border cursor-pointer transition ${isSelected ? 'bg-cornflower-50 border-cornflower-500 shadow-md' : 'bg-white border-cream-200 hover:border-cornflower-300'}`;
+    card.innerHTML = `
+      <div class="flex justify-between items-start">
+        <div>
+          <span class="text-xs font-mono font-bold text-cornflower-700 bg-cornflower-100 px-2.5 py-1 rounded-md uppercase border border-cornflower-200">${g.codigo}</span>
+          <h4 class="font-display font-bold text-sm text-slate-900 mt-2">${g.materia}</h4>
+          <p class="text-xs text-slate-500">${g.grupo} · ${g.alumnos.length} Alumnos inscritos</p>
+        </div>
+        ${isSelected ? '<i class="fa-solid fa-circle-check text-cornflower-500 text-lg"></i>' : ''}
+      </div>
+    `;
+    container.appendChild(card);
+  });
+
+  const selected = state.groups.find(g => g.id === state.selectedGroupId);
+  if (selected) {
+    document.getElementById('lblSelectedGroupCode').innerText = `Código: ${selected.codigo}`;
+    document.getElementById('lblSelectedGroupName').innerText = `${selected.materia} · ${selected.grupo}`;
+
+    const rosterTbody = document.getElementById('tblRosterBody');
+    rosterTbody.innerHTML = '';
+
+    if (selected.alumnos.length === 0) {
+      rosterTbody.innerHTML = `
+        <tr>
+          <td colspan="4" class="p-4 text-center text-slate-400 font-medium">Aún no hay alumnos. Comparte el código <b>${selected.codigo}</b> o presiona "Inscribir Alumno Existente".</td>
+        </tr>
+      `;
+    } else {
+      selected.alumnos.forEach(st => {
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-cream-50 transition";
+        tr.innerHTML = `
+          <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
+          <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
+          <td class="p-3.5 text-slate-500">${st.email || 'N/A'}</td>
+          <td class="p-3.5 text-right space-x-1">
+            <button onclick="openModalResetPass('${st.id}', '${st.nombre}')" class="text-amber-600 hover:text-amber-800 p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 transition" title="Restablecer Clave">
+              <i class="fa-solid fa-key text-xs"></i>
+            </button>
+            <button onclick="removeStudentFromGroup('${st.id}')" class="text-sangria-500 hover:text-sangria-700 p-1.5 rounded-lg bg-sangria-50 hover:bg-sangria-100 transition" title="Dar de Baja">
+              <i class="fa-solid fa-user-minus text-xs"></i>
+            </button>
+          </td>
+        `;
+        rosterTbody.appendChild(tr);
+      });
+    }
+  }
+}
+
+function openModalCreateGroup() { document.getElementById('modalCreateGroup').classList.remove('hidden'); }
+function closeModalCreateGroup() { document.getElementById('modalCreateGroup').classList.add('hidden'); }
+
+async function saveNewGroup() {
+  const mat = document.getElementById('inputNewMateria').value.trim();
+  const grp = document.getElementById('inputNewGrupo').value.trim();
+  const cod = document.getElementById('inputNewCodigo').value.trim().toUpperCase();
+
+  if (!mat || !grp || !cod) return showToast("Por favor llena todos los campos.", "warning");
+
+  if (state.supabaseClient && state.currentUser) {
+    try {
+      const { data, error } = await state.supabaseClient
+        .from('grupos')
+        .insert([{
+          profesor_id: state.currentUser.id,
+          nombre_materia: mat,
+          nombre_grupo: grp,
+          periodo: cod
+        }])
+        .select()
+        .single();
+
+      if (error) {
+        return showToast(`Error al guardar grupo: ${error.message}`, "error");
+      } else if (data) {
+        showToast(`Materia "${mat}" guardada exitosamente en Supabase.`, "success");
+        state.selectedGroupId = data.id;
+      }
+    } catch(e) { return; }
+  }
+
+  closeModalCreateGroup();
+  await loadGroupsData();
+  populateGroupSelectors();
+  renderManagementView();
+}
+
+function openModalAddRegisteredStudent() {
+  const select = document.getElementById('selectUnenrolledStudent');
+  if (!select) return;
+  select.innerHTML = '';
+
+  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  const enrolledIds = grp ? grp.alumnos.map(a => a.id) : [];
+
+  const unenrolled = state.allSystemStudents.filter(s => !enrolledIds.includes(s.id));
+
+  if (unenrolled.length === 0) {
+    select.innerHTML = `<option value="">No hay alumnos pendientes por inscribir</option>`;
+  } else {
+    unenrolled.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.innerText = `${s.nombre_completo} (${s.matricula})`;
+      select.appendChild(opt);
+    });
+  }
+
+  document.getElementById('modalAddRegisteredStudent').classList.remove('hidden');
+}
+
+function closeModalAddRegisteredStudent() {
+  document.getElementById('modalAddRegisteredStudent').classList.add('hidden');
+}
+
+async function enrollSelectedStudentDirectly() {
+  const studentId = document.getElementById('selectUnenrolledStudent').value;
+  if (!studentId) return showToast("Selecciona un alumno.", "warning");
+
+  if (state.supabaseClient && state.selectedGroupId) {
+    try {
+      const { error } = await state.supabaseClient
+        .from('inscripciones')
+        .insert([{
+          grupo_id: state.selectedGroupId,
+          alumno_id: studentId
+        }]);
+
+      if (error) {
+        return showToast(`Error al inscribir: ${error.message}`, "error");
+      } else {
+        showToast("Alumno inscrito al grupo exitosamente.", "success");
+      }
+    } catch(e) { console.error(e); }
+  }
+
+  closeModalAddRegisteredStudent();
+  await loadGroupsData();
+  renderManagementView();
+}
+
+function openModalResetPass(studentId, studentName) {
+  state.resetStudentTargetId = studentId;
+  document.getElementById('txtResetStudentName').innerText = `Clave: ${studentName}`;
+  document.getElementById('modalResetPass').classList.remove('hidden');
+}
+
+function closeModalResetPass() {
+  document.getElementById('modalResetPass').classList.add('hidden');
+  state.resetStudentTargetId = null;
+}
+
+async function saveResetStudentPassword() {
+  const newPass = document.getElementById('inputNewResetPass').value.trim();
+  if (!newPass) return showToast("Ingresa la nueva clave.", "warning");
+
+  showToast("Clave del alumno actualizada.", "success");
+  closeModalResetPass();
+}
+
+function removeStudentFromGroup(studentId) {
+  const selected = state.groups.find(g => g.id === state.selectedGroupId);
+  if (selected) {
+    selected.alumnos = selected.alumnos.filter(a => a.id !== studentId);
+    renderManagementView();
+    showToast("Alumno removido de la lista.", "info");
+  }
+}
+
+async function renderStudentPortal() {
+  const student = state.currentUser;
+  if (!student) return;
+
+  document.getElementById('txtStudentName').innerText = student.name || student.matricula;
+  document.getElementById('txtStudentMatricula').innerText = `ID / Matrícula: ${student.matricula || student.email}`;
+  document.getElementById('txtStudentAvatar').innerText = (student.name || 'AL').split(' ').map(n=>n[0]).slice(0,2).join('');
+
+  const enrolledGroups = state.groups.filter(g => g.alumnos && g.alumnos.some(a => a.id === student.id));
+  const container = document.getElementById('studentEnrolledGroupsList');
+  container.innerHTML = '';
+
+  let dbUserAsist = [];
+  let dbSessions = [];
+  if (state.supabaseClient) {
+    const { data: aData } = await state.supabaseClient.from('asistencias').select('*').eq('alumno_id', student.id);
+    const { data: sData } = await state.supabaseClient.from('sesiones').select('*');
+    dbUserAsist = aData || [];
+    dbSessions = sData || [];
+  }
+
+  if (enrolledGroups.length === 0) {
+    container.innerHTML = `<div class="p-4 bg-cream-50 rounded-2xl text-center text-xs text-slate-500 border border-cream-200">No estás inscrito en materias. Presiona <b>"Unirme a una materia"</b> e ingresa el código.</div>`;
+  } else {
+    enrolledGroups.forEach(g => {
+      const groupSessions = dbSessions.filter(s => s.grupo_id === g.id);
+      const userGroupAsist = dbUserAsist.filter(a => groupSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente');
+      const totalSess = groupSessions.length;
+      const userAtt = userGroupAsist.length;
+      const pct = totalSess > 0 ? Math.round((userAtt / totalSess) * 100) : 100;
+
+      const div = document.createElement('div');
+      div.className = "p-3 bg-cream-50 rounded-2xl border border-cream-200 flex justify-between items-center text-xs font-semibold text-slate-800";
+      div.innerHTML = `
+        <div>
+          <p class="font-bold text-slate-900">${g.materia}</p>
+          <p class="text-[10px] text-slate-500 font-normal">${g.grupo} · Código: ${g.codigo}</p>
+          <p class="text-[10px] text-cornflower-600 font-bold mt-0.5">${userAtt} de ${totalSess} clases asistidas (${pct}%)</p>
+        </div>
+        <span class="px-2.5 py-1 bg-cornflower-100 text-cornflower-700 rounded-lg text-[10px] font-bold">Inscrito</span>
+      `;
+      container.appendChild(div);
+    });
+  }
+
+  const historyTbody = document.getElementById('tblStudentHistoryBody');
+  if (historyTbody) {
+    historyTbody.innerHTML = '';
+    if (dbSessions.length === 0) {
+      historyTbody.innerHTML = `<tr><td colspan="3" class="p-3 text-center text-slate-400">Sin clases registradas aún.</td></tr>`;
+    } else {
+      dbSessions.forEach(sess => {
+        const grp = state.groups.find(g => g.id === sess.grupo_id);
+        if (grp && grp.alumnos.some(a => a.id === student.id)) {
+          const asist = dbUserAsist.find(a => a.sesion_id === sess.id);
+          const wasPresent = asist && asist.estado === 'presente';
+          const dt = new Date(sess.fecha || sess.creado_en).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+          const tr = document.createElement('tr');
+          tr.className = "hover:bg-cream-50 transition";
+          tr.innerHTML = `
+            <td class="p-2.5 font-mono text-slate-600">${dt}</td>
+            <td class="p-2.5 font-semibold text-slate-900">${grp.materia}</td>
+            <td class="p-2.5 text-center font-bold">${wasPresent ? '<span class="text-olive-600">✔️ Presente</span>' : '<span class="text-sangria-600">❌ Falta</span>'}</td>
+          `;
+          historyTbody.appendChild(tr);
+        }
+      });
+    }
+  }
+
+  const activeClass = enrolledGroups.find(g => g.id === state.selectedGroupId && state.sessionActive);
+  const actionBox = document.getElementById('studentActionBox');
+  const inactiveNotice = document.getElementById('studentInactiveNotice');
+  const successBox = document.getElementById('studentSuccessBox');
+
+  if (activeClass && state.sessionActive) {
+    const studentRecord = activeClass.alumnos.find(a => a.id === student.id);
+
+    if (studentRecord && studentRecord.estado === 'presente') {
+      actionBox.classList.add('hidden');
+      inactiveNotice.classList.add('hidden');
+      successBox.classList.remove('hidden');
+      document.getElementById('txtSuccessTime').innerText = `Hora: ${studentRecord.hora} · Ubicación Verificada`;
+    } else {
+      actionBox.classList.remove('hidden');
+      inactiveNotice.classList.add('hidden');
+      successBox.classList.add('hidden');
+
+      document.getElementById('txtActiveClassName').innerText = activeClass.materia;
+      document.getElementById('txtActiveClassGroup').innerText = `${activeClass.grupo} · Sesión Activa`;
+      requestStudentLiveGpsPreview();
+    }
+  } else {
+    actionBox.classList.add('hidden');
+    successBox.classList.add('hidden');
+    inactiveNotice.classList.remove('hidden');
+  }
+}
+
+function openJoinGroupModal() { document.getElementById('modalJoinGroup').classList.remove('hidden'); }
+function closeJoinGroupModal() { document.getElementById('modalJoinGroup').classList.add('hidden'); }
+
+async function submitJoinGroup() {
+  const code = document.getElementById('inputJoinCode').value.trim().toUpperCase();
+  if (!code) return showToast("Ingresa el código de la materia.", "warning");
+
+  const targetGroup = state.groups.find(g => g.codigo === code || g.id.toLowerCase().includes(code.toLowerCase()));
+  if (!targetGroup) return showToast("El código de materia no existe.", "error");
+
+  const student = state.currentUser;
+
+  if (state.supabaseClient) {
+    try {
+      const { data: existing } = await state.supabaseClient
+        .from('inscripciones')
+        .select('*')
+        .eq('grupo_id', targetGroup.id)
+        .eq('alumno_id', student.id)
+        .maybeSingle();
+
+      if (existing) {
+        showToast("Ya estás inscrito en esta materia.", "info");
+        closeJoinGroupModal();
+        return;
+      }
+
+      const { error } = await state.supabaseClient
+        .from('inscripciones')
+        .insert([{
+          grupo_id: targetGroup.id,
+          alumno_id: student.id
+        }]);
+
+      if (error) {
+        return showToast(`Error al inscribirte: ${error.message}`, "error");
+      } else {
+        showToast(`¡Te has inscrito a ${targetGroup.materia}!`, "success");
+      }
+    } catch(e) { console.error("Error inscripcion:", e); }
+  }
+
+  closeJoinGroupModal();
+  await loadGroupsData();
+  renderStudentPortal();
+}
+
+function setStudentGpsUi(status, message, type = 'warning') {
+  const txtStatus = document.getElementById('txtGpsStatus');
+  const btn = document.getElementById('btnStudentRegister');
+  if (!txtStatus || !btn) return;
+
+  const classes = {
+    success: 'font-bold text-olive-600',
+    warning: 'font-bold text-amber-600',
+    error: 'font-bold text-sangria-600',
+    info: 'font-bold text-cornflower-600'
+  };
+
+  txtStatus.innerText = message;
+  txtStatus.className = classes[type] || classes.warning;
+
+  const enabled = status === 'verified';
+  btn.disabled = !enabled;
+  btn.classList.toggle('opacity-50', !enabled);
+  btn.classList.toggle('cursor-not-allowed', !enabled);
+  btn.setAttribute('aria-disabled', String(!enabled));
+
+  state.gpsVerification.status = status;
+  state.gpsVerification.verified = enabled;
+}
+
+function getGeolocationErrorMessage(error) {
+  if (!error) return 'No fue posible obtener tu ubicación.';
+  if (error.code === error.PERMISSION_DENIED) return 'Permiso de ubicación rechazado. Debes permitirlo para registrar asistencia.';
+  if (error.code === error.POSITION_UNAVAILABLE) return 'Tu ubicación no está disponible. Activa el GPS y vuelve a intentarlo.';
+  if (error.code === error.TIMEOUT) return 'El GPS tardó demasiado. Acércate a una ventana y vuelve a intentarlo.';
+  return 'No fue posible verificar tu ubicación.';
+}
+
+function getSingleGpsSample(timeout = 12000) {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout,
+      maximumAge: 0
+    });
+  });
+}
+
+async function verifyStudentLocation({ showToastOnError = false } = {}) {
+  if (!window.isSecureContext) {
+    setStudentGpsUi('unavailable', 'La ubicación requiere HTTPS.', 'error');
+    if (showToastOnError) showToast('Abre la aplicación desde su dirección HTTPS para usar la ubicación.', 'error');
+    return false;
+  }
+
+  if (!('geolocation' in navigator)) {
+    setStudentGpsUi('unavailable', 'Geolocalización no disponible.', 'error');
+    if (showToastOnError) showToast('Este navegador no permite obtener la ubicación.', 'error');
+    return false;
+  }
+
+  const schoolLat = Number(state.schoolLocation.lat);
+  const schoolLng = Number(state.schoolLocation.lng);
+  const radiusM = Math.max(20, Number(state.schoolLocation.radiusM) || 150);
+
+  if (!Number.isFinite(schoolLat) || !Number.isFinite(schoolLng)) {
+    setStudentGpsUi('unconfigured', 'El profesor no configuró la ubicación.', 'error');
+    if (showToastOnError) showToast('El profesor debe configurar la ubicación del salón y generar un QR nuevo.', 'error');
+    return false;
+  }
+
+  setStudentGpsUi('checking', 'Comprobando ubicación…', 'info');
+
+  try {
+    const samples = [];
+    const firstPosition = await getSingleGpsSample(8000);
+    samples.push(firstPosition);
+
+    const firstAccuracy = Number(firstPosition.coords.accuracy);
+
+    if (!Number.isFinite(firstAccuracy) || firstAccuracy > 50) {
+      try {
+        await new Promise(resolve => setTimeout(resolve, 400));
+        const secondPosition = await getSingleGpsSample(6000);
+        samples.push(secondPosition);
+      } catch (secondError) {}
+    }
+
+    const best = samples.reduce((currentBest, sample) => {
+      const currentAccuracy = Number(currentBest.coords.accuracy);
+      const sampleAccuracy = Number(sample.coords.accuracy);
+
+      if (!Number.isFinite(currentAccuracy)) return sample;
+      if (!Number.isFinite(sampleAccuracy)) return currentBest;
+
+      return sampleAccuracy < currentAccuracy ? sample : currentBest;
+    });
+
+    const rawAccuracy = Number(best.coords.accuracy);
+    const accuracyM = Number.isFinite(rawAccuracy) ? Math.max(0, rawAccuracy) : Infinity;
+
+    const studentLat = Number(best.coords.latitude);
+    const studentLng = Number(best.coords.longitude);
+
+    const distanceM = calculateDistanceMeters(
+      studentLat,
+      studentLng,
+      schoolLat,
+      schoolLng
+    );
+
+    state.studentCurrentGps = {
+      lat: studentLat,
+      lng: studentLng,
+      accuracy: accuracyM
+    };
+    state.gpsVerification.distanceM = distanceM;
+    state.gpsVerification.accuracyM = accuracyM;
+    state.gpsVerification.checkedAt = Date.now();
+
+    const maxAcceptedAccuracy = Math.min(80, Math.max(25, radiusM * 0.5));
+
+    if (accuracyM > maxAcceptedAccuracy) {
+      setStudentGpsUi('inaccurate', 'Señal GPS imprecisa. Intenta nuevamente.', 'warning');
+      if (showToastOnError) showToast(`La precisión actual es insuficiente (±${Math.round(accuracyM)} m).`, 'warning');
+      return false;
+    }
+
+    const teacherAccuracyM = Math.max(0, Number(state.schoolLocation.accuracyM) || 0);
+    const combinedUncertaintyM = Math.sqrt((accuracyM ** 2) + (teacherAccuracyM ** 2));
+    const toleranceM = Math.min(120, Math.max(10, combinedUncertaintyM));
+    const isInside = distanceM <= radiusM + toleranceM;
+
+    if (!isInside) {
+      setStudentGpsUi('outside', '⚠️ Fuera de la ubicación permitida.', 'error');
+      if (showToastOnError) showToast('No puedes registrar asistencia porque estás fuera de la ubicación definida por el profesor.', 'error');
+      return false;
+    }
+
+    setStudentGpsUi('verified', '✅ Ubicación verificada.', 'success');
+    return true;
+  } catch (error) {
+    const msg = getGeolocationErrorMessage(error);
+    const status = error && error.code === error.PERMISSION_DENIED ? 'denied' : 'unavailable';
+    setStudentGpsUi(status, msg, 'error');
+    if (showToastOnError) showToast(msg, 'error');
+    return false;
+  }
+}
+
+function requestStudentLiveGpsPreview() {
+  verifyStudentLocation({ showToastOnError: false });
+}
+
+async function studentRegisterAttendance() {
+  await closeExpiredActiveSessions();
+
+  if (!state.sessionActive || !state.sessionId) {
+    return showToast('El pase de lista no está activo o ha sido cerrado por el profesor.', 'warning');
+  }
+
+  const student = state.currentUser;
+
+  const attendanceCodeInput = document.getElementById('inputAttendanceCode');
+  const enteredAttendanceCode = attendanceCodeInput ? attendanceCodeInput.value : '';
+  if (!validateAttendanceCode(enteredAttendanceCode)) {
+    if (attendanceCodeInput) {
+      attendanceCodeInput.value = '';
+      attendanceCodeInput.focus();
+    }
+    return showToast('El código del salón es incorrecto o acaba de cambiar. Mira nuevamente la pantalla del profesor.', 'error');
+  }
+
+  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  if (!grp) return;
+
+  const verificationAgeMs = Date.now() - Number(state.gpsVerification.checkedAt || 0);
+
+  const hasRecentValidVerification =
+    state.gpsVerification.verified &&
+    verificationAgeMs >= 0 &&
+    verificationAgeMs <= 30000;
+
+  let verified = hasRecentValidVerification;
+
+  if (!verified) {
+    verified = await verifyStudentLocation({
+      showToastOnError: true
+    });
+  }
+
+  if (!verified) return;
+
+  let st = grp.alumnos.find(a => a.id === student.id);
+  if (!st) {
+    st = {
+      id: student.id,
+      nombre: student.name,
+      matricula: student.matricula,
+      email: student.email,
+      estado: 'falta',
+      hora: '--:--',
+      deviceId: '-',
+      sospechoso: false
+    };
+    grp.alumnos.push(st);
+  }
+
+  await completeStudentRegistration(st, false);
+}
+
+async function completeStudentRegistration(st, isSuspect) {
+  const deviceId = 'CELL-' + Math.floor(Math.random() * 800 + 100);
+
+  st.estado = 'presente';
+  st.hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  st.deviceId = deviceId;
+  st.sospechoso = isSuspect;
+
+  if (state.supabaseClient && state.sessionId) {
+    try {
+      const { error } = await state.supabaseClient
+        .from('asistencias')
+        .insert([{
+          sesion_id: state.sessionId,
+          alumno_id: st.id,
+          estado: 'presente',
+          device_id: deviceId,
+          es_sospechoso: isSuspect
+        }]);
+
+      if (error) {
+        showToast(`Aviso Supabase: ${error.message}`, 'warning');
+      } else {
+        showToast('¡Asistencia confirmada y guardada!', 'success');
+      }
+    } catch(e) { console.error('Error guardando asistencia:', e); }
+  }
+
+  const attendanceCodeInput = document.getElementById('inputAttendanceCode');
+  if (attendanceCodeInput) attendanceCodeInput.value = '';
+
+  renderStudentPortal();
+  renderLiveList();
+}
+
+function switchReportSubTab(sub) {
+  document.getElementById('secReportAcumulado').classList.add('hidden');
+  document.getElementById('secReportMatriz').classList.add('hidden');
+  document.getElementById('secReportSesiones').classList.add('hidden');
+
+  document.getElementById('btnSubReportAcumulado').className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
+  document.getElementById('btnSubReportMatriz').className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
+  document.getElementById('btnSubReportSesiones').className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
+
+  if (sub === 'acumulado') {
+    document.getElementById('secReportAcumulado').classList.remove('hidden');
+    document.getElementById('btnSubReportAcumulado').className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+  } else if (sub === 'matriz') {
+    document.getElementById('secReportMatriz').classList.remove('hidden');
+    document.getElementById('btnSubReportMatriz').className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+  } else if (sub === 'sesiones') {
+    document.getElementById('secReportSesiones').classList.remove('hidden');
+    document.getElementById('btnSubReportSesiones').className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+  }
+}
+
+async function renderReports() {
+  const tbody = document.getElementById('tblReportsBody');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  
+  const grp = state.groups.find(g => g.id === state.reportGroupId);
+  if (!grp) {
+    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">Selecciona o crea una materia para ver su reporte.</td></tr>`;
+    return;
+  }
+
+  let dbSessions = [];
+  let dbAttendances = [];
+
+  if (state.supabaseClient) {
+    const { data: sData } = await state.supabaseClient
+      .from('sesiones')
+      .select('*')
+      .eq('grupo_id', grp.id)
+      .order('fecha', { ascending: true });
+
+    const { data: aData } = await state.supabaseClient.from('asistencias').select('*');
+    dbSessions = sData || [];
+    dbAttendances = aData || [];
+  }
+
+  const totalSessions = dbSessions.length;
+
+  if (grp.alumnos.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
+  } else {
+    grp.alumnos.forEach(st => {
+      const studentAtt = dbAttendances.filter(a => a.alumno_id === st.id && dbSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente').length;
+      const studentFaltas = Math.max(0, totalSessions - studentAtt);
+      const pct = totalSessions > 0 ? Math.round((studentAtt / totalSessions) * 100) : 100;
+
+      let pctBadge = "bg-olive-100 text-olive-600 border-olive-200";
+      if (pct < 80) pctBadge = "bg-peach-100 text-peach-500 border-peach-200";
+      if (pct < 70) pctBadge = "bg-sangria-100 text-sangria-600 border-sangria-200";
+
+      const tr = document.createElement('tr');
+      tr.className = "hover:bg-cream-50 transition";
+      tr.innerHTML = `
+        <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
+        <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
+        <td class="p-3.5 text-center font-semibold text-slate-700">${totalSessions}</td>
+        <td class="p-3.5 text-center font-semibold text-olive-600">${studentAtt}</td>
+        <td class="p-3.5 text-center font-semibold text-sangria-600">${studentFaltas}</td>
+        <td class="p-3.5 text-center">
+          <span class="px-3 py-1 rounded-lg text-xs font-black border ${pctBadge}">
+            ${pct}%
+          </span>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  const mHeader = document.getElementById('tblMatrixHeader');
+  const mBody = document.getElementById('tblMatrixBody');
+
+  if (mHeader && mBody) {
+    mHeader.innerHTML = '';
+    mBody.innerHTML = '';
+
+    let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
+    dbSessions.forEach(s => {
+      const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
+      headerRow += `<th class="p-3.5 text-center font-mono">${dtStr}</th>`;
+    });
+    headerRow += `<th class="p-3.5 text-center rounded-r-xl">%</th></tr>`;
+    mHeader.innerHTML = headerRow;
+
+    if (grp.alumnos.length === 0) {
+      mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 3}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
+    } else {
+      grp.alumnos.forEach(st => {
+        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
+        let attCount = 0;
+
+        dbSessions.forEach(s => {
+          const hasAtt = dbAttendances.some(a => a.sesion_id === s.id && a.alumno_id === st.id && a.estado === 'presente');
+          if (hasAtt) attCount++;
+          tr += `<td class="p-3 text-center text-sm">${hasAtt ? '✔️' : '❌'}</td>`;
+        });
+
+        const pct = totalSessions > 0 ? Math.round((attCount / totalSessions) * 100) : 100;
+        tr += `<td class="p-3 text-center font-extrabold text-slate-800">${pct}%</td></tr>`;
+        mBody.innerHTML += tr;
+      });
+    }
+  }
+
+  const sessBody = document.getElementById('tblSessionsManageBody');
+  if (sessBody) {
+    sessBody.innerHTML = '';
+    if (dbSessions.length === 0) {
+      sessBody.innerHTML = `<tr><td colspan="4" class="p-3 text-center text-slate-400">Sin sesiones registradas en esta materia.</td></tr>`;
+    } else {
+      dbSessions.forEach(s => {
+        const dtStr = new Date(s.fecha || s.creado_en).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-cream-50 transition";
+        tr.innerHTML = `
+          <td class="p-3 font-mono text-slate-700">${dtStr}</td>
+          <td class="p-3 font-mono font-bold text-cornflower-700">${s.token_qr}</td>
+          <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700' : 'bg-slate-100 text-slate-600'}">${s.estado}</span></td>
+          <td class="p-3 text-right">
+            <button onclick="deleteSessionFromSupabase('${s.id}')" class="px-3 py-1 bg-sangria-100 hover:bg-sangria-200 text-sangria-700 font-bold rounded-lg text-xs transition">
+              <i class="fa-solid fa-trash-can mr-1"></i> Eliminar
+            </button>
+          </td>
+        `;
+        sessBody.appendChild(tr);
+      });
+    }
+  }
+}
+
+async function deleteSessionFromSupabase(sessionId) {
+  if (!state.supabaseClient || !sessionId) return;
+
+  try {
+    await state.supabaseClient.from('asistencias').delete().eq('sesion_id', sessionId);
+    const { error } = await state.supabaseClient.from('sesiones').delete().eq('id', sessionId);
+
+    if (error) {
+      showToast(`Error al borrar sesión: ${error.message}`, "error");
+    } else {
+      showToast("Sesión eliminada de Supabase.", "success");
+      if (state.sessionId === sessionId) {
+        state.sessionActive = false;
+        state.sessionId = null;
+      }
+      await renderReports();
+    }
+  } catch(e) { console.error("Error eliminando sesión:", e); }
+}
+
+async function exportCSVMatrix() {
+  const grp = state.groups.find(g => g.id === state.reportGroupId);
+  if (!grp) return showToast("Selecciona un grupo para exportar.", "warning");
+
+  let dbSessions = [];
+  let dbAttendances = [];
+
+  if (state.supabaseClient) {
+    const { data: sData } = await state.supabaseClient
+      .from('sesiones')
+      .select('*')
+      .eq('grupo_id', grp.id)
+      .order('fecha', { ascending: true });
+
+    const { data: aData } = await state.supabaseClient.from('asistencias').select('*');
+    dbSessions = sData || [];
+    dbAttendances = aData || [];
+  }
+
+  let csv = "Alumno,Matricula";
+  dbSessions.forEach(s => {
+    const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' });
+    csv += `,${dtStr}`;
+  });
+  csv += ",% Asistencia Global\n";
+
+  const totalSessions = dbSessions.length;
+
+  grp.alumnos.forEach(st => {
+    csv += `"${st.nombre}",${st.matricula}`;
+    let attCount = 0;
+
+    dbSessions.forEach(s => {
+      const hasAtt = dbAttendances.some(a => a.sesion_id === s.id && a.alumno_id === st.id && a.estado === 'presente');
+      if (hasAtt) attCount++;
+      csv += `,${hasAtt ? 'PRESENTE' : 'FALTA'}`;
+    });
+
+    const pct = totalSessions > 0 ? Math.round((attCount / totalSessions) * 100) : 100;
+    csv += `,${pct}%\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `Matriz_Asistencia_${grp.materia}_${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  showToast(`Matriz exportada (${grp.materia}).`, "success");
+}
+
+function toggleGpsModal(show) { document.getElementById('gpsConfigModal').classList.toggle('hidden', !show); }
+
+async function detectCurrentLocationForTeacher() {
+  if (!("geolocation" in navigator)) {
+    return showToast("Este navegador no permite obtener la ubicación.", "error");
+  }
+
+  showToast("Midiendo ubicación del profesor… espera unos segundos.", "info");
+  try {
+    const samples = [];
+    for (let i = 0; i < 4; i++) {
+      try {
+        const pos = await getSingleGpsSample(i === 0 ? 15000 : 9000);
+        samples.push(pos);
+      } catch (e) {
+        if (i === 0) throw e;
+      }
+      if (i < 3) await new Promise(resolve => setTimeout(resolve, 700));
+    }
+
+    if (!samples.length) throw new Error('Sin lecturas GPS');
+    const best = samples.reduce((a, b) => b.coords.accuracy < a.coords.accuracy ? b : a);
+    const accuracyM = Math.max(0, Number(best.coords.accuracy) || 0);
+
+    document.getElementById('cfgLat').value = best.coords.latitude;
+    document.getElementById('cfgLng').value = best.coords.longitude;
+    state.schoolLocation.accuracyM = accuracyM;
+
+    if (accuracyM > 100) {
+      showToast(`Ubicación capturada, pero con precisión baja (±${Math.round(accuracyM)} m). Conviene configurarla desde un celular.`, "warning");
+    } else {
+      showToast(`Ubicación capturada con precisión aproximada de ±${Math.round(accuracyM)} m.`, "success");
+    }
+  } catch (error) {
+    showToast(getGeolocationErrorMessage(error), "error");
+  }
+}
+
+function saveSchoolGpsSettings() {
+  const lat = parseFloat(document.getElementById('cfgLat').value);
+  const lng = parseFloat(document.getElementById('cfgLng').value);
+  const rad = parseInt(document.getElementById('cfgRadio').value) || 150;
+
+  if (isNaN(lat) || isNaN(lng)) return showToast("Ingresa coordenadas válidas.", "warning");
+
+  state.schoolLocation = {
+    lat: lat,
+    lng: lng,
+    radiusM: rad,
+    accuracyM: Number.isFinite(Number(state.schoolLocation.accuracyM)) ? Number(state.schoolLocation.accuracyM) : null
+  };
+  localStorage.setItem('school_gps', JSON.stringify(state.schoolLocation));
+  updateGpsUIInformation();
+
+  showToast(`Ubicación guardada (${lat.toFixed(4)}, ${lng.toFixed(4)} - Radio: ${rad}m).`, "success");
+  toggleGpsModal(false);
+  
+  if (state.sessionActive) {
+    generateNewToken();
+  }
+}
