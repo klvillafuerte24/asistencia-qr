@@ -94,9 +94,13 @@ function loadStoredSettings() {
       state.schoolLocation = JSON.parse(savedGps);
     } catch(e){}
   }
-  if (state.schoolLocation.lat) document.getElementById('cfgLat').value = state.schoolLocation.lat;
-  if (state.schoolLocation.lng) document.getElementById('cfgLng').value = state.schoolLocation.lng;
-  document.getElementById('cfgRadio').value = state.schoolLocation.radiusM || 150;
+  const cfgLat = document.getElementById('cfgLat');
+  const cfgLng = document.getElementById('cfgLng');
+  const cfgRadio = document.getElementById('cfgRadio');
+
+  if (cfgLat && state.schoolLocation.lat) cfgLat.value = state.schoolLocation.lat;
+  if (cfgLng && state.schoolLocation.lng) cfgLng.value = state.schoolLocation.lng;
+  if (cfgRadio) cfgRadio.value = state.schoolLocation.radiusM || 150;
 
   updateGpsUIInformation();
 }
@@ -159,7 +163,6 @@ function checkUrlQueryParamsForQR() {
       };
     }
 
-    // Si la app está en la pantalla de login, cambiar automáticamente al formulario de alumno
     if (typeof switchAuthRole === 'function') {
       switchAuthRole('alumno');
     }
@@ -194,15 +197,15 @@ function switchAuthRole(role) {
   const formAlumno = document.getElementById('formAlumnoContainer');
 
   if (role === 'profesor') {
-    btnDocente.className = "flex-1 py-2.5 rounded-xl bg-white text-cornflower-700 shadow-sm transition flex items-center justify-center space-x-2 font-bold";
-    btnAlumno.className = "flex-1 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 transition flex items-center justify-center space-x-2 font-bold";
-    formDocente.classList.remove('hidden');
-    formAlumno.classList.add('hidden');
+    if (btnDocente) btnDocente.className = "flex-1 py-2.5 rounded-xl bg-white text-cornflower-700 shadow-sm transition flex items-center justify-center space-x-2 font-bold";
+    if (btnAlumno) btnAlumno.className = "flex-1 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 transition flex items-center justify-center space-x-2 font-bold";
+    if (formDocente) formDocente.classList.remove('hidden');
+    if (formAlumno) formAlumno.classList.add('hidden');
   } else {
-    btnDocente.className = "flex-1 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 transition flex items-center justify-center space-x-2 font-bold";
-    btnAlumno.className = "flex-1 py-2.5 rounded-xl bg-white text-olive-700 shadow-sm transition flex items-center justify-center space-x-2 font-bold";
-    formDocente.classList.add('hidden');
-    formAlumno.classList.remove('hidden');
+    if (btnDocente) btnDocente.className = "flex-1 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 transition flex items-center justify-center space-x-2 font-bold";
+    if (btnAlumno) btnAlumno.className = "flex-1 py-2.5 rounded-xl bg-white text-olive-700 shadow-sm transition flex items-center justify-center space-x-2 font-bold";
+    if (formDocente) formDocente.classList.add('hidden');
+    if (formAlumno) formAlumno.classList.remove('hidden');
   }
 }
 
@@ -213,15 +216,15 @@ function switchAlumnoMode(mode) {
   const formReg = document.getElementById('formAlumnoRegister');
 
   if (mode === 'login') {
-    btnLogin.className = "pb-2 px-3 border-b-2 border-cornflower-500 text-cornflower-700 font-bold";
-    btnReg.className = "pb-2 px-3 text-slate-400 hover:text-slate-600 font-bold";
-    formLogin.classList.remove('hidden');
-    formReg.classList.add('hidden');
+    if (btnLogin) btnLogin.className = "pb-2 px-3 border-b-2 border-cornflower-500 text-cornflower-700 font-bold";
+    if (btnReg) btnReg.className = "pb-2 px-3 text-slate-400 hover:text-slate-600 font-bold";
+    if (formLogin) formLogin.classList.remove('hidden');
+    if (formReg) formReg.classList.add('hidden');
   } else {
-    btnLogin.className = "pb-2 px-3 text-slate-400 hover:text-slate-600 font-bold";
-    btnReg.className = "pb-2 px-3 border-b-2 border-peach-500 text-peach-600 font-bold";
-    formLogin.classList.add('hidden');
-    formReg.classList.remove('hidden');
+    if (btnLogin) btnLogin.className = "pb-2 px-3 text-slate-400 hover:text-slate-600 font-bold";
+    if (btnReg) btnReg.className = "pb-2 px-3 border-b-2 border-peach-500 text-peach-600 font-bold";
+    if (formLogin) formLogin.classList.add('hidden');
+    if (formReg) formReg.classList.remove('hidden');
   }
 }
 
@@ -234,11 +237,15 @@ function finalizeLogin(saveToStorage = false) {
     localStorage.removeItem('asistencia_user');
   }
 
-  document.getElementById('view-login').classList.add('hidden');
-  document.getElementById('appHeader').classList.remove('hidden');
+  const viewLogin = document.getElementById('view-login');
+  const appHeader = document.getElementById('appHeader');
+
+  if (viewLogin) viewLogin.classList.add('hidden');
+  if (appHeader) appHeader.classList.remove('hidden');
 
   const nameDisplay = state.currentUser.name || state.currentUser.email || state.currentUser.matricula || 'Usuario';
-  document.getElementById('txtProfileName').innerText = nameDisplay;
+  const txtProfile = document.getElementById('txtProfileName');
+  if (txtProfile) txtProfile.innerText = nameDisplay;
 
   const roleTxt = document.getElementById('txtHeaderRole');
   if (roleTxt) {
@@ -257,23 +264,21 @@ function finalizeLogin(saveToStorage = false) {
 
 async function submitDocenteLogin(e) {
   e.preventDefault();
-  const email = document.getElementById('inputDocenteEmail').value.trim();
-  const pass = document.getElementById('inputDocentePass').value.trim();
+  const email = document.getElementById('inputDocenteEmail')?.value.trim();
+  const pass = document.getElementById('inputDocentePass')?.value.trim();
   const remember = document.getElementById('chkRememberDocente')?.checked || false;
 
   if (!email || !pass) return showToast("Por favor ingresa tu correo y contraseña.", "warning");
 
   if (state.supabaseClient) {
     try {
-      // 1. Intentamos autenticar con Supabase Auth
-      const { data: authData, error: authErr } = await state.supabaseClient.auth.signInWithPassword({
+      const { data: authData } = await state.supabaseClient.auth.signInWithPassword({
         email: email,
         password: pass
       });
 
       const userAuthId = authData?.user?.id;
 
-      // 2. Buscamos el perfil en la tabla 'profesores'
       let query = state.supabaseClient.from('profesores').select('*');
       if (userAuthId) {
         query = query.or(`user_id.eq.${userAuthId},email.ilike.${email}`);
@@ -281,12 +286,12 @@ async function submitDocenteLogin(e) {
         query = query.ilike('email', email);
       }
 
-      const { data, error } = await query.maybeSingle();
+      const { data } = await query.maybeSingle();
 
       if (data) {
         state.currentUser = { 
-          id: data.id,             // ID de la tabla profesores (clave primaria requerida por 'grupos.profesor_id')
-          userId: data.user_id,    // UUID de auth.users
+          id: data.id,
+          userId: data.user_id,
           name: data.nombre, 
           email: data.email || email, 
           role: 'profesor' 
@@ -312,8 +317,8 @@ async function submitDocenteLogin(e) {
 
 async function submitAlumnoLogin(e) {
   e.preventDefault();
-  const input = document.getElementById('inputAlumnoMatricula').value.trim().toUpperCase();
-  const pass = document.getElementById('inputAlumnoPass').value.trim();
+  const input = document.getElementById('inputAlumnoMatricula')?.value.trim().toUpperCase();
+  const pass = document.getElementById('inputAlumnoPass')?.value.trim();
   const remember = document.getElementById('chkRememberAlumno')?.checked || false;
 
   if (!input || !pass) return showToast("Ingresa tu ID / Matrícula o Correo.", "warning");
@@ -350,11 +355,11 @@ async function submitAlumnoLogin(e) {
 
 async function submitAlumnoRegister(e) {
   e.preventDefault();
-  const firstName = document.getElementById('inputRegNombre').value.trim();
-  const lastName = document.getElementById('inputRegApellido').value.trim();
-  const baseMat = document.getElementById('inputRegMatricula').value.trim().toUpperCase();
-  const email = document.getElementById('inputRegEmail').value.trim();
-  const pass = document.getElementById('inputRegPass').value.trim();
+  const firstName = document.getElementById('inputRegNombre')?.value.trim();
+  const lastName = document.getElementById('inputRegApellido')?.value.trim();
+  const baseMat = document.getElementById('inputRegMatricula')?.value.trim().toUpperCase();
+  const email = document.getElementById('inputRegEmail')?.value.trim();
+  const pass = document.getElementById('inputRegPass')?.value.trim();
 
   const fullName = `${firstName} ${lastName}`.trim();
 
@@ -460,7 +465,6 @@ async function loadGroupsData() {
     try {
       let groupsQuery = state.supabaseClient.from('grupos').select('*');
       
-      // Filtrar materias del profesor actual para mantener privacidad de datos
       if (state.currentUser && state.currentUser.role === 'profesor') {
         groupsQuery = groupsQuery.eq('profesor_id', state.currentUser.id);
       }
@@ -538,7 +542,6 @@ async function loadGroupsData() {
   if (!state.selectedGroupId && state.groups.length > 0) {
     state.selectedGroupId = state.groups[0].id;
   }
-  //if (!state.reportGroupId && state.groups.length > 0) {    state.reportGroupId = state.groups[0].id;}
 }
 
 function logout() {
@@ -548,7 +551,6 @@ function logout() {
   localStorage.removeItem('asistencia_user');
   state.currentUser = null;
 
-  // Limpiar inputs de formularios al salir
   const inputsToClear = [
     'inputDocenteEmail', 'inputDocentePass',
     'inputAlumnoMatricula', 'inputAlumnoPass',
@@ -559,8 +561,8 @@ function logout() {
     if (el) el.value = '';
   });
 
-  document.getElementById('appHeader').classList.add('hidden');
-  document.getElementById('view-login').classList.remove('hidden');
+  document.getElementById('appHeader')?.classList.add('hidden');
+  document.getElementById('view-login')?.classList.remove('hidden');
   hideAllViews();
   showToast("Sesión cerrada.", "info");
 }
@@ -568,6 +570,7 @@ function logout() {
 function renderNavTabs() {
   const nav = document.getElementById('navTabsContainer');
   const btnGps = document.getElementById('btnConfigUbicacion');
+  if (!nav) return;
   nav.innerHTML = '';
 
   if (state.currentUser && state.currentUser.role === 'profesor') {
@@ -598,10 +601,10 @@ function renderNavTabs() {
 }
 
 function hideAllViews() {
-  document.getElementById('view-profesor-clase').classList.add('hidden');
-  document.getElementById('view-profesor-gestion').classList.add('hidden');
-  document.getElementById('view-alumno').classList.add('hidden');
-  document.getElementById('view-reportes').classList.add('hidden');
+  document.getElementById('view-profesor-clase')?.classList.add('hidden');
+  document.getElementById('view-profesor-gestion')?.classList.add('hidden');
+  document.getElementById('view-alumno')?.classList.add('hidden');
+  document.getElementById('view-reportes')?.classList.add('hidden');
 }
 
 function navigateTab(tab) {
@@ -615,17 +618,17 @@ function navigateTab(tab) {
   if (activeBtn) activeBtn.className = "px-3.5 py-2 rounded-xl transition-all duration-200 flex items-center space-x-2 bg-white text-cornflower-700 shadow-md font-bold";
 
   if (tab === 'clase') {
-    document.getElementById('view-profesor-clase').classList.remove('hidden');
+    document.getElementById('view-profesor-clase')?.classList.remove('hidden');
     renderLiveList();
   } else if (tab === 'gestion') {
-    document.getElementById('view-profesor-gestion').classList.remove('hidden');
+    document.getElementById('view-profesor-gestion')?.classList.remove('hidden');
     renderManagementView();
   } else if (tab === 'mis-clases') {
-    document.getElementById('view-alumno').classList.remove('hidden');
+    document.getElementById('view-alumno')?.classList.remove('hidden');
     renderStudentPortal();
   } else if (tab === 'reportes') {
-    document.getElementById('view-reportes').classList.remove('hidden');
-    state.reportGroupId = null; // Reinicia a null para mantener la pantalla en limpio al hacer clic en Reportes
+    document.getElementById('view-reportes')?.classList.remove('hidden');
+    state.reportGroupId = null;
     populateReportGroupSelector();
     renderReports();
   }
@@ -647,7 +650,6 @@ function populateGroupSelectors() {
   }
 }
 
-// Asegúrate de que al inicio state.reportGroupId empiece en null
 state.reportGroupId = null;
 
 function populateReportGroupSelector() {
@@ -665,11 +667,10 @@ function populateReportGroupSelector() {
     const card = document.createElement('div');
     card.onclick = () => {
       state.reportGroupId = g.id;
-      populateReportGroupSelector(); // Re-renderiza para marcar la tarjeta activa
+      populateReportGroupSelector();
       renderReports();
     };
 
-    // Estilo tipo tarjeta UI Dashboard limpia
     card.className = `p-4 rounded-2xl border cursor-pointer transition-all duration-200 flex items-center justify-between ${
       isSelected 
         ? 'bg-cornflower-50 border-cornflower-500 shadow-md ring-2 ring-cornflower-200' 
@@ -699,13 +700,11 @@ async function renderReports() {
   const tbody = document.getElementById('tblReportsBody');
   if (!tbody) return;
 
-  // Si NO hay materia seleccionada, oculta el detalle
   if (!state.reportGroupId) {
     if (detailSection) detailSection.classList.add('hidden');
     return;
   }
 
-  // Si HAY materia seleccionada, muestra el detalle
   if (detailSection) detailSection.classList.remove('hidden');
 
   const grp = state.groups.find(g => g.id === state.reportGroupId);
@@ -734,9 +733,10 @@ async function renderReports() {
   const totalSessions = dbSessions.length;
 
   if (grp.alumnos.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
   } else {
-    grp.alumnos.forEach(st => {
+    const sortedReportAlumnos = sortStudentsAlphabetically(grp.alumnos);
+    sortedReportAlumnos.forEach((st, idx) => {
       const studentAtt = dbAttendances.filter(a => a.alumno_id === st.id && dbSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente').length;
       const studentFaltas = Math.max(0, totalSessions - studentAtt);
       const pct = totalSessions > 0 ? Math.round((studentAtt / totalSessions) * 100) : 100;
@@ -748,6 +748,7 @@ async function renderReports() {
       const tr = document.createElement('tr');
       tr.className = "hover:bg-cream-50 transition";
       tr.innerHTML = `
+        <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
         <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
         <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
         <td class="p-3.5 text-center font-semibold text-slate-700">${totalSessions}</td>
@@ -763,15 +764,13 @@ async function renderReports() {
     });
   }
 
-  // MATRIZ Y GESTION DE SESIONES
   const mHeader = document.getElementById('tblMatrixHeader');
   const mBody = document.getElementById('tblMatrixBody');
 
   if (mHeader && mBody) {
     mHeader.innerHTML = '';
     mBody.innerHTML = '';
-
-    let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
+    let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 w-10 text-center">#</th><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
     dbSessions.forEach(s => {
       const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
       headerRow += `<th class="p-3.5 text-center font-mono">${dtStr}</th>`;
@@ -780,10 +779,11 @@ async function renderReports() {
     mHeader.innerHTML = headerRow;
 
     if (grp.alumnos.length === 0) {
-      mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 3}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
+      mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 4}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
     } else {
-      grp.alumnos.forEach(st => {
-        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
+      const sortedMatrixAlumnos = sortStudentsAlphabetically(grp.alumnos);
+      sortedMatrixAlumnos.forEach((st, idx) => {
+        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
         let attCount = 0;
 
         dbSessions.forEach(s => {
@@ -825,14 +825,6 @@ async function renderReports() {
   }
 }
 
-function onReportMateriaChange() {
-  const sel = document.getElementById('selectReportMateria');
-  if (sel) {
-    state.reportGroupId = sel.value;
-    renderReports();
-  }
-}
-
 function updateHeroGroupCodeDisplay() {
   const grp = state.groups.find(g => g.id === state.selectedGroupId);
   const codeDisplay = document.getElementById('heroGroupCodeDisplay');
@@ -845,7 +837,7 @@ let qrCodeObj = null;
 
 function initQR() {
   const el = document.getElementById('qrcode');
-  if (!el) return;
+  if (!el || typeof QRCode === 'undefined') return;
   el.innerHTML = '';
   qrCodeObj = new QRCode(el, {
     text: window.location.href,
@@ -921,7 +913,6 @@ async function generateNewToken() {
   const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
   state.sessionToken = `QR-${rand}`;
   
-// Usamos únicamente el dominio público de producción
   const baseUrl = "https://asistencia-qr-jj.vercel.app";
   const qrParams = new URLSearchParams({
     grupo: state.selectedGroupId,
@@ -971,15 +962,19 @@ function startClassSession() {
   if (!state.selectedGroupId) return showToast("Crea una materia primero.", "warning");
 
   state.sessionActive = true;
-  document.getElementById('btnStart').disabled = true;
-  document.getElementById('btnStop').disabled = false;
+  const btnStart = document.getElementById('btnStart');
+  const btnStop = document.getElementById('btnStop');
+  if (btnStart) btnStart.disabled = true;
+  if (btnStop) btnStop.disabled = false;
 
-  document.getElementById('qrPlaceholder').classList.add('hidden');
-  document.getElementById('qrActiveContainer').classList.remove('hidden');
+  document.getElementById('qrPlaceholder')?.classList.add('hidden');
+  document.getElementById('qrActiveContainer')?.classList.remove('hidden');
 
   const badge = document.getElementById('statusBadge');
-  badge.className = "h-11 px-3 rounded-2xl bg-olive-100 border border-olive-200 text-olive-600 text-xs font-bold flex items-center justify-between";
-  badge.innerHTML = '<span>Paso de Lista Activo</span><span class="w-2.5 h-2.5 rounded-full bg-olive-500 animate-pulse"></span>';
+  if (badge) {
+    badge.className = "h-11 px-3 rounded-2xl bg-olive-100 border border-olive-200 text-olive-600 text-xs font-bold flex items-center justify-between";
+    badge.innerHTML = '<span>Paso de Lista Activo</span><span class="w-2.5 h-2.5 rounded-full bg-olive-500 animate-pulse"></span>';
+  }
 
   generateNewToken().then(() => startAttendanceCodeClock());
   state.secondsLeft = 900;
@@ -989,7 +984,7 @@ function startClassSession() {
     state.secondsLeft--;
     const ring = document.getElementById('ringProgress');
     const pct = (state.secondsLeft / 900) * 100;
-    ring.setAttribute('stroke-dasharray', `${pct}, 100`);
+    if (ring) ring.setAttribute('stroke-dasharray', `${pct}, 100`);
 
     if (state.secondsLeft <= 0) {
       stopClassSession();
@@ -1001,8 +996,10 @@ function startClassSession() {
     const secs = state.secondsLeft % 60;
     const formattedTime = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 
-    document.getElementById('txtSeconds').innerText = formattedTime;
-    document.getElementById('txtSecondsLabel').innerText = formattedTime;
+    const txtSecs = document.getElementById('txtSeconds');
+    const txtSecsLbl = document.getElementById('txtSecondsLabel');
+    if (txtSecs) txtSecs.innerText = formattedTime;
+    if (txtSecsLbl) txtSecsLbl.innerText = formattedTime;
   }, 1000);
 
   if (state.pollInterval) clearInterval(state.pollInterval);
@@ -1057,15 +1054,19 @@ async function stopClassSession() {
   stopAttendanceCodeClock();
   if (state.pollInterval) clearInterval(state.pollInterval);
 
-  document.getElementById('btnStart').disabled = false;
-  document.getElementById('btnStop').disabled = true;
+  const btnStart = document.getElementById('btnStart');
+  const btnStop = document.getElementById('btnStop');
+  if (btnStart) btnStart.disabled = false;
+  if (btnStop) btnStop.disabled = true;
 
-  document.getElementById('qrPlaceholder').classList.remove('hidden');
-  document.getElementById('qrActiveContainer').classList.add('hidden');
+  document.getElementById('qrPlaceholder')?.classList.remove('hidden');
+  document.getElementById('qrActiveContainer')?.classList.add('hidden');
 
   const badge = document.getElementById('statusBadge');
-  badge.className = "h-11 px-3 rounded-2xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold flex items-center justify-between";
-  badge.innerHTML = '<span>Inactiva / Cerrada</span><span class="w-2 h-2 rounded-full bg-slate-400"></span>';
+  if (badge) {
+    badge.className = "h-11 px-3 rounded-2xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold flex items-center justify-between";
+    badge.innerHTML = '<span>Inactiva / Cerrada</span><span class="w-2 h-2 rounded-full bg-slate-400"></span>';
+  }
 
   if (state.supabaseClient && state.sessionId) {
     try {
@@ -1095,21 +1096,28 @@ async function stopClassSession() {
   const total = cPres + cFalt;
   const pct = total > 0 ? Math.round((cPres / total) * 100) : 0;
 
-  document.getElementById('summaryClassName').innerText = grp ? `${grp.materia} · ${grp.grupo}` : 'Clase Finalizada';
-  document.getElementById('summaryPresentes').innerText = cPres;
-  document.getElementById('summaryFaltas').innerText = cFalt;
-  document.getElementById('summaryPct').innerText = `${pct}%`;
-  document.getElementById('modalSummaryClose').classList.remove('hidden');
+  const sumName = document.getElementById('summaryClassName');
+  const sumPres = document.getElementById('summaryPresentes');
+  const sumFalt = document.getElementById('summaryFaltas');
+  const sumPct = document.getElementById('summaryPct');
+  const modalSum = document.getElementById('modalSummaryClose');
+
+  if (sumName) sumName.innerText = grp ? `${grp.materia} · ${grp.grupo}` : 'Clase Finalizada';
+  if (sumPres) sumPres.innerText = cPres;
+  if (sumFalt) sumFalt.innerText = cFalt;
+  if (sumPct) sumPct.innerText = `${pct}%`;
+  if (modalSum) modalSum.classList.remove('hidden');
 
   renderLiveList();
 }
 
 function closeSummaryModal() {
-  document.getElementById('modalSummaryClose').classList.add('hidden');
+  document.getElementById('modalSummaryClose')?.classList.add('hidden');
 }
 
 function switchClassGroup() {
-  state.selectedGroupId = document.getElementById('selectMateria').value;
+  const sel = document.getElementById('selectMateria');
+  if (sel) state.selectedGroupId = sel.value;
   updateHeroGroupCodeDisplay();
   const grp = state.groups.find(g => g.id === state.selectedGroupId);
   if (grp) {
@@ -1132,7 +1140,6 @@ function renderLiveList() {
 
   let cPresente = 0, cFalta = 0, cAlertas = 0;
 
-  // Ordenamos alfabéticamente
   const sortedAlumnos = sortStudentsAlphabetically(grp.alumnos);
 
   sortedAlumnos.forEach((st, idx) => {
@@ -1168,14 +1175,15 @@ function renderLiveList() {
   });
 
   const heroCnt = document.getElementById('heroRegisteredCount');
+  const cntPres = document.getElementById('cntPresentes');
+  const cntFalt = document.getElementById('cntFaltas');
+  const cntAlert = document.getElementById('cntAlertas');
+
   if (heroCnt) heroCnt.innerText = cPresente;
-
-  document.getElementById('cntPresentes').innerText = cPresente;
-  document.getElementById('cntFaltas').innerText = cFalta;
-  document.getElementById('cntAlertas').innerText = cAlertas;
+  if (cntPres) cntPres.innerText = cPresente;
+  if (cntFalt) cntFalt.innerText = cFalta;
+  if (cntAlert) cntAlert.innerText = cAlertas;
 }
-
-
 
 async function manualSetAttendance(studentId, newStatus) {
   const grp = state.groups.find(g => g.id === state.selectedGroupId);
@@ -1210,7 +1218,7 @@ async function manualSetAttendance(studentId, newStatus) {
 }
 
 function filterLiveList() {
-  const q = document.getElementById('searchFilter').value.toLowerCase();
+  const q = document.getElementById('searchFilter')?.value.toLowerCase() || '';
   const rows = document.querySelectorAll('#tblAsistenciaBody tr');
   rows.forEach(r => {
     r.style.display = r.innerText.toLowerCase().includes(q) ? '' : 'none';
@@ -1256,8 +1264,10 @@ function renderManagementView() {
 
   const selected = state.groups.find(g => g.id === state.selectedGroupId);
   if (selected) {
-    document.getElementById('lblSelectedGroupCode').innerText = `Código: ${selected.codigo}`;
-    document.getElementById('lblSelectedGroupName').innerText = `${selected.materia} · ${selected.grupo}`;
+    const lblCode = document.getElementById('lblSelectedGroupCode');
+    const lblName = document.getElementById('lblSelectedGroupName');
+    if (lblCode) lblCode.innerText = `Código: ${selected.codigo}`;
+    if (lblName) lblName.innerText = `${selected.materia} · ${selected.grupo}`;
 
     const rosterTbody = document.getElementById('tblRosterBody');
     if (!rosterTbody) return;
@@ -1294,14 +1304,13 @@ function renderManagementView() {
   }
 }
 
-
-function openModalCreateGroup() { document.getElementById('modalCreateGroup').classList.remove('hidden'); }
-function closeModalCreateGroup() { document.getElementById('modalCreateGroup').classList.add('hidden'); }
+function openModalCreateGroup() { document.getElementById('modalCreateGroup')?.classList.remove('hidden'); }
+function closeModalCreateGroup() { document.getElementById('modalCreateGroup')?.classList.add('hidden'); }
 
 async function saveNewGroup() {
-  const mat = document.getElementById('inputNewMateria').value.trim();
-  const grp = document.getElementById('inputNewGrupo').value.trim();
-  const cod = document.getElementById('inputNewCodigo').value.trim().toUpperCase();
+  const mat = document.getElementById('inputNewMateria')?.value.trim();
+  const grp = document.getElementById('inputNewGrupo')?.value.trim();
+  const cod = document.getElementById('inputNewCodigo')?.value.trim().toUpperCase();
 
   if (!mat || !grp || !cod) return showToast("Por favor llena todos los campos.", "warning");
 
@@ -1310,7 +1319,7 @@ async function saveNewGroup() {
       const { data, error } = await state.supabaseClient
         .from('grupos')
         .insert([{
-          profesor_id: state.currentUser.id, // Requerido por la clave foránea 'profesores.id'
+          profesor_id: state.currentUser.id,
           nombre_materia: mat,
           nombre_grupo: grp,
           periodo: cod
@@ -1338,7 +1347,7 @@ function openModalAddRegisteredStudent() {
   const searchInput = document.getElementById('inputSearchUnenrolled');
   if (!select) return;
 
-  if (searchInput) searchInput.value = ''; // Limpia el buscador
+  if (searchInput) searchInput.value = '';
   select.innerHTML = '';
 
   const grp = state.groups.find(g => g.id === state.selectedGroupId);
@@ -1349,7 +1358,6 @@ function openModalAddRegisteredStudent() {
   if (unenrolled.length === 0) {
     select.innerHTML = `<option value="">No hay alumnos pendientes por inscribir</option>`;
   } else {
-    // 1. Agregamos opción vacía seleccionada por defecto
     const defaultOpt = document.createElement('option');
     defaultOpt.value = "";
     defaultOpt.innerText = "-- Selecciona un alumno --";
@@ -1357,7 +1365,6 @@ function openModalAddRegisteredStudent() {
     defaultOpt.disabled = true;
     select.appendChild(defaultOpt);
 
-    // 2. Insertamos a los alumnos ordenados alfabéticamente
     const sortedUnenrolled = sortStudentsAlphabetically(unenrolled);
     sortedUnenrolled.forEach(s => {
       const opt = document.createElement('option');
@@ -1367,28 +1374,27 @@ function openModalAddRegisteredStudent() {
     });
   }
 
-  document.getElementById('modalAddRegisteredStudent').classList.remove('hidden');
+  document.getElementById('modalAddRegisteredStudent')?.classList.remove('hidden');
 }
 
-// Función para filtrar las opciones del select en tiempo real mientras escribes
 function filterUnenrolledStudents() {
-  const q = document.getElementById('inputSearchUnenrolled').value.toLowerCase().trim();
+  const q = document.getElementById('inputSearchUnenrolled')?.value.toLowerCase().trim() || '';
   const select = document.getElementById('selectUnenrolledStudent');
   if (!select) return;
 
   Array.from(select.options).forEach((opt, idx) => {
-    if (idx === 0) return; // Conservar la opción por defecto
+    if (idx === 0) return;
     const text = opt.text.toLowerCase();
     opt.style.display = text.includes(q) ? '' : 'none';
   });
 }
 
 function closeModalAddRegisteredStudent() {
-  document.getElementById('modalAddRegisteredStudent').classList.add('hidden');
+  document.getElementById('modalAddRegisteredStudent')?.classList.add('hidden');
 }
 
 async function enrollSelectedStudentDirectly() {
-  const studentId = document.getElementById('selectUnenrolledStudent').value;
+  const studentId = document.getElementById('selectUnenrolledStudent')?.value;
   if (!studentId) return showToast("Selecciona un alumno.", "warning");
 
   if (state.supabaseClient && state.selectedGroupId) {
@@ -1413,20 +1419,20 @@ async function enrollSelectedStudentDirectly() {
   renderManagementView();
 }
 
-
 function openModalResetPass(studentId, studentName) {
   state.resetStudentTargetId = studentId;
-  document.getElementById('txtResetStudentName').innerText = `Clave: ${studentName}`;
-  document.getElementById('modalResetPass').classList.remove('hidden');
+  const txtName = document.getElementById('txtResetStudentName');
+  if (txtName) txtName.innerText = `Clave: ${studentName}`;
+  document.getElementById('modalResetPass')?.classList.remove('hidden');
 }
 
 function closeModalResetPass() {
-  document.getElementById('modalResetPass').classList.add('hidden');
+  document.getElementById('modalResetPass')?.classList.add('hidden');
   state.resetStudentTargetId = null;
 }
 
 async function saveResetStudentPassword() {
-  const newPass = document.getElementById('inputNewResetPass').value.trim();
+  const newPass = document.getElementById('inputNewResetPass')?.value.trim();
   if (!newPass) return showToast("Ingresa la nueva clave.", "warning");
 
   showToast("Clave del alumno actualizada.", "success");
@@ -1456,70 +1462,76 @@ async function renderStudentPortal() {
   const student = state.currentUser;
   if (!student) return;
 
-  document.getElementById('txtStudentName').innerText = student.name || student.matricula;
-  document.getElementById('txtStudentMatricula').innerText = `ID / Matrícula: ${student.matricula || student.email}`;
-  document.getElementById('txtStudentAvatar').innerText = (student.name || 'AL').split(' ').map(n=>n[0]).slice(0,2).join('');
+  const txtName = document.getElementById('txtStudentName');
+  const txtMat = document.getElementById('txtStudentMatricula');
+  const txtAv = document.getElementById('txtStudentAvatar');
+
+  if (txtName) txtName.innerText = student.name || student.matricula;
+  if (txtMat) txtMat.innerText = `ID / Matrícula: ${student.matricula || student.email}`;
+  if (txtAv) txtAv.innerText = (student.name || 'AL').split(' ').map(n=>n[0]).slice(0,2).join('');
 
   const enrolledGroups = state.groups.filter(g => g.alumnos && g.alumnos.some(a => a.id === student.id));
   const container = document.getElementById('studentEnrolledGroupsList');
-  container.innerHTML = '';
+  if (container) {
+    container.innerHTML = '';
 
-  let dbUserAsist = [];
-  let dbSessions = [];
-  if (state.supabaseClient) {
-    const { data: aData } = await state.supabaseClient.from('asistencias').select('*').eq('alumno_id', student.id);
-    const { data: sData } = await state.supabaseClient.from('sesiones').select('*');
-    dbUserAsist = aData || [];
-    dbSessions = sData || [];
-  }
+    let dbUserAsist = [];
+    let dbSessions = [];
+    if (state.supabaseClient) {
+      const { data: aData } = await state.supabaseClient.from('asistencias').select('*').eq('alumno_id', student.id);
+      const { data: sData } = await state.supabaseClient.from('sesiones').select('*');
+      dbUserAsist = aData || [];
+      dbSessions = sData || [];
+    }
 
-  if (enrolledGroups.length === 0) {
-    container.innerHTML = `<div class="p-4 bg-cream-50 rounded-2xl text-center text-xs text-slate-500 border border-cream-200">No estás inscrito en materias. Presiona <b>"Unirme a una materia"</b> e ingresa el código.</div>`;
-  } else {
-    enrolledGroups.forEach(g => {
-      const groupSessions = dbSessions.filter(s => s.grupo_id === g.id);
-      const userGroupAsist = dbUserAsist.filter(a => groupSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente');
-      const totalSess = groupSessions.length;
-      const userAtt = userGroupAsist.length;
-      const pct = totalSess > 0 ? Math.round((userAtt / totalSess) * 100) : 100;
-
-      const div = document.createElement('div');
-      div.className = "p-3 bg-cream-50 rounded-2xl border border-cream-200 flex justify-between items-center text-xs font-semibold text-slate-800";
-      div.innerHTML = `
-        <div>
-          <p class="font-bold text-slate-900">${g.materia}</p>
-          <p class="text-[10px] text-slate-500 font-normal">${g.grupo} · Código: ${g.codigo}</p>
-          <p class="text-[10px] text-cornflower-600 font-bold mt-0.5">${userAtt} de ${totalSess} clases asistidas (${pct}%)</p>
-        </div>
-        <span class="px-2.5 py-1 bg-cornflower-100 text-cornflower-700 rounded-lg text-[10px] font-bold">Inscrito</span>
-      `;
-      container.appendChild(div);
-    });
-  }
-
-  const historyTbody = document.getElementById('tblStudentHistoryBody');
-  if (historyTbody) {
-    historyTbody.innerHTML = '';
-    if (dbSessions.length === 0) {
-      historyTbody.innerHTML = `<tr><td colspan="3" class="p-3 text-center text-slate-400">Sin clases registradas aún.</td></tr>`;
+    if (enrolledGroups.length === 0) {
+      container.innerHTML = `<div class="p-4 bg-cream-50 rounded-2xl text-center text-xs text-slate-500 border border-cream-200">No estás inscrito en materias. Presiona <b>"Unirme a una materia"</b> e ingresa el código.</div>`;
     } else {
-      dbSessions.forEach(sess => {
-        const grp = state.groups.find(g => g.id === sess.grupo_id);
-        if (grp && grp.alumnos.some(a => a.id === student.id)) {
-          const asist = dbUserAsist.find(a => a.sesion_id === sess.id);
-          const wasPresent = asist && asist.estado === 'presente';
-          const dt = new Date(sess.fecha || sess.creado_en).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      enrolledGroups.forEach(g => {
+        const groupSessions = dbSessions.filter(s => s.grupo_id === g.id);
+        const userGroupAsist = dbUserAsist.filter(a => groupSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente');
+        const totalSess = groupSessions.length;
+        const userAtt = userGroupAsist.length;
+        const pct = totalSess > 0 ? Math.round((userAtt / totalSess) * 100) : 100;
 
-          const tr = document.createElement('tr');
-          tr.className = "hover:bg-cream-50 transition";
-          tr.innerHTML = `
-            <td class="p-2.5 font-mono text-slate-600">${dt}</td>
-            <td class="p-2.5 font-semibold text-slate-900">${grp.materia}</td>
-            <td class="p-2.5 text-center font-bold">${wasPresent ? '<span class="text-olive-600">✔️ Presente</span>' : '<span class="text-sangria-600">❌ Falta</span>'}</td>
-          `;
-          historyTbody.appendChild(tr);
-        }
+        const div = document.createElement('div');
+        div.className = "p-3 bg-cream-50 rounded-2xl border border-cream-200 flex justify-between items-center text-xs font-semibold text-slate-800";
+        div.innerHTML = `
+          <div>
+            <p class="font-bold text-slate-900">${g.materia}</p>
+            <p class="text-[10px] text-slate-500 font-normal">${g.grupo} · Código: ${g.codigo}</p>
+            <p class="text-[10px] text-cornflower-600 font-bold mt-0.5">${userAtt} de ${totalSess} clases asistidas (${pct}%)</p>
+          </div>
+          <span class="px-2.5 py-1 bg-cornflower-100 text-cornflower-700 rounded-lg text-[10px] font-bold">Inscrito</span>
+        `;
+        container.appendChild(div);
       });
+    }
+
+    const historyTbody = document.getElementById('tblStudentHistoryBody');
+    if (historyTbody) {
+      historyTbody.innerHTML = '';
+      if (dbSessions.length === 0) {
+        historyTbody.innerHTML = `<tr><td colspan="3" class="p-3 text-center text-slate-400">Sin clases registradas aún.</td></tr>`;
+      } else {
+        dbSessions.forEach(sess => {
+          const grp = state.groups.find(g => g.id === sess.grupo_id);
+          if (grp && grp.alumnos.some(a => a.id === student.id)) {
+            const asist = dbUserAsist.find(a => a.sesion_id === sess.id);
+            const wasPresent = asist && asist.estado === 'presente';
+            const dt = new Date(sess.fecha || sess.creado_en).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+            const tr = document.createElement('tr');
+            tr.className = "hover:bg-cream-50 transition";
+            tr.innerHTML = `
+              <td class="p-2.5 font-mono text-slate-600">${dt}</td>
+              <td class="p-2.5 font-semibold text-slate-900">${grp.materia}</td>
+              <td class="p-2.5 text-center font-bold">${wasPresent ? '<span class="text-olive-600">✔️ Presente</span>' : '<span class="text-sangria-600">❌ Falta</span>'}</td>
+            `;
+            historyTbody.appendChild(tr);
+          }
+        });
+      }
     }
   }
 
@@ -1532,28 +1544,31 @@ async function renderStudentPortal() {
     const studentRecord = activeClass.alumnos.find(a => a.id === student.id);
 
     if (studentRecord && studentRecord.estado === 'presente') {
-      actionBox.classList.add('hidden');
-      inactiveNotice.classList.add('hidden');
-      successBox.classList.remove('hidden');
-      document.getElementById('txtSuccessTime').innerText = `Hora: ${studentRecord.hora} · Ubicación Verificada`;
+      if (actionBox) actionBox.classList.add('hidden');
+      if (inactiveNotice) inactiveNotice.classList.add('hidden');
+      if (successBox) successBox.classList.remove('hidden');
+      const txtTime = document.getElementById('txtSuccessTime');
+      if (txtTime) txtTime.innerText = `Hora: ${studentRecord.hora} · Ubicación Verificada`;
     } else {
-      actionBox.classList.remove('hidden');
-      inactiveNotice.classList.add('hidden');
-      successBox.classList.add('hidden');
+      if (actionBox) actionBox.classList.remove('hidden');
+      if (inactiveNotice) inactiveNotice.classList.add('hidden');
+      if (successBox) successBox.classList.add('hidden');
 
-      document.getElementById('txtActiveClassName').innerText = activeClass.materia;
-      document.getElementById('txtActiveClassGroup').innerText = `${activeClass.grupo} · Sesión Activa`;
+      const txtActName = document.getElementById('txtActiveClassName');
+      const txtActGrp = document.getElementById('txtActiveClassGroup');
+      if (txtActName) txtActName.innerText = activeClass.materia;
+      if (txtActGrp) txtActGrp.innerText = `${activeClass.grupo} · Sesión Activa`;
       requestStudentLiveGpsPreview();
     }
   } else {
-    actionBox.classList.add('hidden');
-    successBox.classList.add('hidden');
-    inactiveNotice.classList.remove('hidden');
+    if (actionBox) actionBox.classList.add('hidden');
+    if (successBox) successBox.classList.add('hidden');
+    if (inactiveNotice) inactiveNotice.classList.remove('hidden');
   }
 }
 
-function openJoinGroupModal() { document.getElementById('modalJoinGroup').classList.remove('hidden'); }
-function closeJoinGroupModal() { document.getElementById('modalJoinGroup').classList.add('hidden'); }
+function openJoinGroupModal() { document.getElementById('modalJoinGroup')?.classList.remove('hidden'); }
+function closeJoinGroupModal() { document.getElementById('modalJoinGroup')?.classList.add('hidden'); }
 
 async function submitJoinGroup() {
   const inputElem = document.getElementById('inputJoinCode');
@@ -1567,7 +1582,6 @@ async function submitJoinGroup() {
 
   if (state.supabaseClient) {
     try {
-      // Consultamos únicamente la columna 'periodo' (que almacena el código de la materia)
       const { data: targetGroup, error: groupErr } = await state.supabaseClient
         .from('grupos')
         .select('*')
@@ -1583,8 +1597,7 @@ async function submitJoinGroup() {
         return showToast("El código de materia no existe.", "error");
       }
 
-      // Verificamos si el alumno ya está inscrito
-      const { data: existing, error: existErr } = await state.supabaseClient
+      const { data: existing } = await state.supabaseClient
         .from('inscripciones')
         .select('*')
         .eq('grupo_id', targetGroup.id)
@@ -1597,7 +1610,6 @@ async function submitJoinGroup() {
         return;
       }
 
-      // Insertamos la nueva inscripción
       const { error: enrollErr } = await state.supabaseClient
         .from('inscripciones')
         .insert([{
@@ -1669,6 +1681,7 @@ function togglePasswordVisibility(inputId, iconId) {
     icon.classList.add('fa-eye');
   }
 }
+
 function getSingleGpsSample(timeout = 12000) {
   return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -1878,166 +1891,35 @@ async function completeStudentRegistration(st, isSuspect) {
 }
 
 function switchReportSubTab(sub) {
-  document.getElementById('secReportAcumulado').classList.add('hidden');
-  document.getElementById('secReportMatriz').classList.add('hidden');
-  document.getElementById('secReportSesiones').classList.add('hidden');
+  document.getElementById('secReportAcumulado')?.classList.add('hidden');
+  document.getElementById('secReportMatriz')?.classList.add('hidden');
+  document.getElementById('secReportSesiones')?.classList.add('hidden');
 
-  document.getElementById('btnSubReportAcumulado').className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
-  document.getElementById('btnSubReportMatriz').className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
-  document.getElementById('btnSubReportSesiones').className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
+  const btnAc = document.getElementById('btnSubReportAcumulado');
+  const btnMa = document.getElementById('btnSubReportMatriz');
+  const btnSe = document.getElementById('btnSubReportSesiones');
+
+  if (btnAc) btnAc.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
+  if (btnMa) btnMa.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
+  if (btnSe) btnSe.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
 
   if (sub === 'acumulado') {
-    document.getElementById('secReportAcumulado').classList.remove('hidden');
-    document.getElementById('btnSubReportAcumulado').className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+    document.getElementById('secReportAcumulado')?.classList.remove('hidden');
+    if (btnAc) btnAc.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
   } else if (sub === 'matriz') {
-    document.getElementById('secReportMatriz').classList.remove('hidden');
-    document.getElementById('btnSubReportMatriz').className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+    document.getElementById('secReportMatriz')?.classList.remove('hidden');
+    if (btnMa) btnMa.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
   } else if (sub === 'sesiones') {
-    document.getElementById('secReportSesiones').classList.remove('hidden');
-    document.getElementById('btnSubReportSesiones').className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+    document.getElementById('secReportSesiones')?.classList.remove('hidden');
+    if (btnSe) btnSe.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
   }
 }
 
-async function renderReports() {
-  const detailSection = document.getElementById('reportDetailSection');
-  const tbody = document.getElementById('tblReportsBody');
-  if (!tbody) return;
-
-  // 1. Si NO hay materia seleccionada, oculta el bloque detallado
-  if (!state.reportGroupId) {
-    if (detailSection) detailSection.classList.add('hidden');
-    return;
-  }
-
-  // 2. Si HAY materia seleccionada, muestra la sección del reporte
-  if (detailSection) detailSection.classList.remove('hidden');
-
-  const grp = state.groups.find(g => g.id === state.reportGroupId);
-  if (!grp) return;
-
-  const lblMateria = document.getElementById('lblSelectedReportMateria');
-  if (lblMateria) lblMateria.innerText = `${grp.materia} · Grupo ${grp.grupo}`;
-
-  tbody.innerHTML = '';
-
-  let dbSessions = [];
-  let dbAttendances = [];
-
-  if (state.supabaseClient) {
-    const { data: sData } = await state.supabaseClient
-      .from('sesiones')
-      .select('*')
-      .eq('grupo_id', grp.id)
-      .order('fecha', { ascending: true });
-
-    const { data: aData } = await state.supabaseClient.from('asistencias').select('*');
-    dbSessions = sData || [];
-    dbAttendances = aData || [];
-  }
-
-  const totalSessions = dbSessions.length;
-
-  if (grp.alumnos.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
-  } else {
-    const sortedReportAlumnos = sortStudentsAlphabetically(grp.alumnos);
-    sortedReportAlumnos.forEach((st, idx) => {
-      const studentAtt = dbAttendances.filter(a => a.alumno_id === st.id && dbSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente').length;
-      const studentFaltas = Math.max(0, totalSessions - studentAtt);
-      const pct = totalSessions > 0 ? Math.round((studentAtt / totalSessions) * 100) : 100;
-
-      let pctBadge = "bg-olive-100 text-olive-600 border-olive-200";
-      if (pct < 80) pctBadge = "bg-peach-100 text-peach-500 border-peach-200";
-      if (pct < 70) pctBadge = "bg-sangria-100 text-sangria-600 border-sangria-200";
-
-      const tr = document.createElement('tr');
-      tr.className = "hover:bg-cream-50 transition";
-      tr.innerHTML = `
-        <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
-        <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
-        <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
-        <td class="p-3.5 text-center font-semibold text-slate-700">${totalSessions}</td>
-        <td class="p-3.5 text-center font-semibold text-olive-600">${studentAtt}</td>
-        <td class="p-3.5 text-center font-semibold text-sangria-600">${studentFaltas}</td>
-        <td class="p-3.5 text-center">
-          <span class="px-3 py-1 rounded-lg text-xs font-black border ${pctBadge}">
-            ${pct}%
-          </span>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    });
-  
-  }
-
-  // 3. Renderizado de Matriz Diaria por Fecha
-  const mHeader = document.getElementById('tblMatrixHeader');
-  const mBody = document.getElementById('tblMatrixBody');
-
-  if (mHeader && mBody) {
-    mHeader.innerHTML = '';
-    mBody.innerHTML = '';
-let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 w-10 text-center">#</th><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
-    dbSessions.forEach(s => {
-      const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
-      headerRow += `<th class="p-3.5 text-center font-mono">${dtStr}</th>`;
-    });
-    headerRow += `<th class="p-3.5 text-center rounded-r-xl">%</th></tr>`;
-    mHeader.innerHTML = headerRow;
-
-    if (grp.alumnos.length === 0) {
-      mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 4}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
-    } else {
-      const sortedMatrixAlumnos = sortStudentsAlphabetically(grp.alumnos);
-      sortedMatrixAlumnos.forEach((st, idx) => {
-        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
-        let attCount = 0;
-
-        dbSessions.forEach(s => {
-          const hasAtt = dbAttendances.some(a => a.sesion_id === s.id && a.alumno_id === st.id && a.estado === 'presente');
-          if (hasAtt) attCount++;
-          tr += `<td class="p-3 text-center text-sm">${hasAtt ? '✔️' : '❌'}</td>`;
-        });
-
-        const pct = totalSessions > 0 ? Math.round((attCount / totalSessions) * 100) : 100;
-        tr += `<td class="p-3 text-center font-extrabold text-slate-800">${pct}%</td></tr>`;
-        mBody.innerHTML += tr;
-      });
-    }
-  }
-
-  // 4. Renderizado de Gestión de Sesiones
-  const sessBody = document.getElementById('tblSessionsManageBody');
-  if (sessBody) {
-    sessBody.innerHTML = '';
-    if (dbSessions.length === 0) {
-      sessBody.innerHTML = `<tr><td colspan="4" class="p-3 text-center text-slate-400">Sin sesiones registradas en esta materia.</td></tr>`;
-    } else {
-      dbSessions.forEach(s => {
-        const dtStr = new Date(s.fecha || s.creado_en).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-        const tr = document.createElement('tr');
-        tr.className = "hover:bg-cream-50 transition";
-        tr.innerHTML = `
-          <td class="p-3 font-mono text-slate-700">${dtStr}</td>
-          <td class="p-3 font-mono font-bold text-cornflower-700">${s.token_qr}</td>
-          <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700' : 'bg-slate-100 text-slate-600'}">${s.estado}</span></td>
-          <td class="p-3 text-right">
-            <button onclick="deleteSessionFromSupabase('${s.id}')" class="px-3 py-1 bg-sangria-100 hover:bg-sangria-200 text-sangria-700 font-bold rounded-lg text-xs transition">
-              <i class="fa-solid fa-trash-can mr-1"></i> Eliminar
-            </button>
-          </td>
-        `;
-        sessBody.appendChild(tr);
-      });
-    }
-  }
-}
 async function deleteGroupFromSupabase(groupId, groupName) {
   if (!confirm(`¿Estás seguro de eliminar la materia "${groupName}"? Se borrarán sus inscripciones y sesiones registradas.`)) return;
 
   if (state.supabaseClient) {
     try {
-      // 1. Borrar asistencias e inscripciones del grupo
       const { data: sessData } = await state.supabaseClient.from('sesiones').select('id').eq('grupo_id', groupId);
       if (sessData && sessData.length > 0) {
         const sessIds = sessData.map(s => s.id);
@@ -2046,7 +1928,6 @@ async function deleteGroupFromSupabase(groupId, groupName) {
       await state.supabaseClient.from('sesiones').delete().eq('grupo_id', groupId);
       await state.supabaseClient.from('inscripciones').delete().eq('grupo_id', groupId);
 
-      // 2. Borrar la materia
       const { error } = await state.supabaseClient.from('grupos').delete().eq('id', groupId);
 
       if (error) {
@@ -2063,61 +1944,133 @@ async function deleteGroupFromSupabase(groupId, groupName) {
       console.error("Error eliminando materia:", e);
     }
   }
-} // <--- LLAVE CERRADA CORRECTAMENTE
+}
 
-// LÓGICA DEL ESCÁNER QR CON CÁMARA PARA ALUMNOS
+function sortStudentsAlphabetically(students) {
+  if (!Array.isArray(students)) return [];
+  return [...students].sort((a, b) => {
+    const nameA = (a.apellido ? `${a.apellido} ${a.nombre}` : (a.nombre || a.nombre_completo || '')).trim().toLowerCase();
+    const nameB = (b.apellido ? `${b.apellido} ${b.nombre}` : (b.nombre || b.nombre_completo || '')).trim().toLowerCase();
+    return nameA.localeCompare(nameB, 'es', { sensitivity: 'base' });
+  });
+}
+
+function toggleGpsModal(show) { document.getElementById('gpsConfigModal')?.classList.toggle('hidden', !show); }
+
+async function detectCurrentLocationForTeacher() {
+  if (!("geolocation" in navigator)) {
+    return showToast("Este navegador no permite obtener la ubicación.", "error");
+  }
+
+  showToast("Midiendo ubicación del profesor… espera unos segundos.", "info");
+  try {
+    const samples = [];
+    for (let i = 0; i < 4; i++) {
+      try {
+        const pos = await getSingleGpsSample(i === 0 ? 15000 : 9000);
+        samples.push(pos);
+      } catch (e) {
+        if (i === 0) throw e;
+      }
+      if (i < 3) await new Promise(resolve => setTimeout(resolve, 700));
+    }
+
+    if (!samples.length) throw new Error('Sin lecturas GPS');
+    const best = samples.reduce((a, b) => b.coords.accuracy < a.coords.accuracy ? b : a);
+    const accuracyM = Math.max(0, Number(best.coords.accuracy) || 0);
+
+    const cfgLat = document.getElementById('cfgLat');
+    const cfgLng = document.getElementById('cfgLng');
+    if (cfgLat) cfgLat.value = best.coords.latitude;
+    if (cfgLng) cfgLng.value = best.coords.longitude;
+    state.schoolLocation.accuracyM = accuracyM;
+
+    if (accuracyM > 100) {
+      showToast(`Ubicación capturada, pero con precisión baja (±${Math.round(accuracyM)} m). Conviene configurarla desde un celular.`, "warning");
+    } else {
+      showToast(`Ubicación capturada con precisión aproximada de ±${Math.round(accuracyM)} m.`, "success");
+    }
+  } catch (error) {
+    showToast(getGeolocationErrorMessage(error), "error");
+  }
+}
+
+function saveSchoolGpsSettings() {
+  const lat = parseFloat(document.getElementById('cfgLat')?.value);
+  const lng = parseFloat(document.getElementById('cfgLng')?.value);
+  const rad = parseInt(document.getElementById('cfgRadio')?.value) || 150;
+
+  if (isNaN(lat) || isNaN(lng)) return showToast("Ingresa coordenadas válidas.", "warning");
+
+  state.schoolLocation = {
+    lat: lat,
+    lng: lng,
+    radiusM: rad,
+    accuracyM: Number.isFinite(Number(state.schoolLocation.accuracyM)) ? Number(state.schoolLocation.accuracyM) : null
+  };
+  localStorage.setItem('school_gps', JSON.stringify(state.schoolLocation));
+  updateGpsUIInformation();
+
+  showToast(`Ubicación guardada (${lat.toFixed(4)}, ${lng.toFixed(4)} - Radio: ${rad}m).`, "success");
+  toggleGpsModal(false);
+  
+  if (state.sessionActive) {
+    generateNewToken();
+  }
+}
+
 let html5QrScanner = null;
 
 function openQrScannerModal() {
-  document.getElementById('modalQrScanner').classList.remove('hidden');
+  document.getElementById('modalQrScanner')?.classList.remove('hidden');
 
-  if (!html5QrScanner) {
+  if (!html5QrScanner && typeof Html5Qrcode !== 'undefined') {
     html5QrScanner = new Html5Qrcode("qrReaderContainer");
   }
 
-  html5QrScanner.start(
-    { facingMode: "environment" },
-    {
-      fps: 10,
-      qrbox: { width: 220, height: 220 }
-    },
-    (decodedText) => {
-      closeQrScannerModal();
-      try {
-        const url = new URL(decodedText);
-        const token = url.searchParams.get('token');
-        const grupo = url.searchParams.get('grupo');
+  if (html5QrScanner) {
+    html5QrScanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: { width: 220, height: 220 }
+      },
+      (decodedText) => {
+        closeQrScannerModal();
+        try {
+          const url = new URL(decodedText);
+          const token = url.searchParams.get('token');
+          const grupo = url.searchParams.get('grupo');
 
-        if (token && grupo) {
-          state.selectedGroupId = grupo;
-          state.sessionToken = token;
-          showToast("Código QR leído con éxito. Procesa tu asistencia.", "success");
-          renderStudentPortal();
-        } else {
-          showToast("El código QR escaneado no pertenece a una clase válida.", "warning");
+          if (token && grupo) {
+            state.selectedGroupId = grupo;
+            state.sessionToken = token;
+            showToast("Código QR leído con éxito. Procesa tu asistencia.", "success");
+            renderStudentPortal();
+          } else {
+            showToast("El código QR escaneado no pertenece a una clase válida.", "warning");
+          }
+        } catch (e) {
+          showToast("Código QR no válido.", "error");
         }
-      } catch (e) {
-        showToast("Código QR no válido.", "error");
-      }
-    },
-    (errorMessage) => {
-      // Búsqueda continua de frames
-    }
-  ).catch(err => {
-    console.error("Error iniciando cámara:", err);
-    showToast("No se pudo acceder a la cámara. Revisa los permisos de tu dispositivo.", "error");
-    closeQrScannerModal();
-  });
+      },
+      () => {}
+    ).catch(err => {
+      console.error("Error iniciando cámara:", err);
+      showToast("No se pudo acceder a la cámara. Revisa los permisos de tu dispositivo.", "error");
+      closeQrScannerModal();
+    });
+  }
 }
 
 function closeQrScannerModal() {
   if (html5QrScanner) {
     html5QrScanner.stop().then(() => {
-      document.getElementById('modalQrScanner').classList.add('hidden');
+      document.getElementById('modalQrScanner')?.classList.add('hidden');
     }).catch(() => {
-      document.getElementById('modalQrScanner').classList.add('hidden');
+      document.getElementById('modalQrScanner')?.classList.add('hidden');
     });
   } else {
-    document.getElementById('modalQrScanner').classList.add('hidden');
+    document.getElementById('modalQrScanner')?.classList.add('hidden');
   }
 }
