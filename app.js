@@ -2114,3 +2114,175 @@ function closeQrScannerModal() {
     document.getElementById('modalQrScanner')?.classList.add('hidden');
   }
 }
+
+// 1. NUEVA FUNCIÓN PARA DAR DE BAJA MATERIA
+async function unenrollStudentFromGroup(groupId, groupName) {
+  if (!confirm(`¿Estás seguro de dar de baja la materia "${groupName}"?`)) return;
+
+  const student = state.currentUser;
+  if (!student) return;
+
+  if (state.supabaseClient) {
+    try {
+      const { error } = await state.supabaseClient
+        .from('inscripciones')
+        .delete()
+        .eq('grupo_id', groupId)
+        .eq('alumno_id', student.id);
+
+      if (error) {
+        showToast(`Error al dar de baja: ${error.message}`, "error");
+      } else {
+        showToast(`Te has dado de baja de "${groupName}".`, "info");
+        await loadGroupsData();
+        renderStudentPortal();
+      }
+    } catch (e) {
+      console.error("Error en baja:", e);
+    }
+  }
+}
+
+function switchStudentSubTab(tab) {
+  const secClass = document.getElementById('secStudentActiveClass');
+  const secGroups = document.getElementById('secStudentGroups');
+  const secHistory = document.getElementById('secStudentHistory');
+
+  const btnClass = document.getElementById('btnSubTabStudentClass');
+  const btnGroups = document.getElementById('btnSubTabStudentGroups');
+  const btnHistory = document.getElementById('btnSubTabStudentHistory');
+
+  // Ocultar todas las secciones primero
+  [secClass, secGroups, secHistory].forEach(el => el?.classList.add('hidden'));
+
+  // Resetear estilos de todos los botones
+  [btnClass, btnGroups, btnHistory].forEach(btn => {
+    if (btn) btn.className = "flex-1 py-2 text-center text-xs font-bold text-slate-500 rounded-xl transition";
+  });
+
+  // Mostrar la sección seleccionada y activar su botón
+  if (tab === 'clase') {
+    secClass?.classList.remove('hidden');
+    if (btnClass) btnClass.className = "flex-1 py-2 text-center text-xs font-bold bg-white text-cornflower-700 shadow-sm rounded-xl transition";
+  } else if (tab === 'materias') {
+    secGroups?.classList.remove('hidden');
+    if (btnGroups) btnGroups.className = "flex-1 py-2 text-center text-xs font-bold bg-white text-cornflower-700 shadow-sm rounded-xl transition";
+  } else if (tab === 'historial') {
+    secHistory?.classList.remove('hidden');
+    if (btnHistory) btnHistory.className = "flex-1 py-2 text-center text-xs font-bold bg-white text-cornflower-700 shadow-sm rounded-xl transition";
+  }
+}
+
+// 3. RENDER MEJORADO DEL PORTAL DE ALUMNO (CON BOTÓN DE BAJA)
+async function renderStudentPortal() {
+  const student = state.currentUser;
+  if (!student) return;
+
+  const txtName = document.getElementById('txtStudentName');
+  const txtMat = document.getElementById('txtStudentMatricula');
+  const txtAv = document.getElementById('txtStudentAvatar');
+
+  if (txtName) txtName.innerText = student.name || student.matricula;
+  if (txtMat) txtMat.innerText = `ID / Matrícula: ${student.matricula || student.email}`;
+  if (txtAv) txtAv.innerText = (student.name || 'AL').split(' ').map(n=>n[0]).slice(0,2).join('');
+
+  const enrolledGroups = (state.groups || []).filter(g => g.alumnos && g.alumnos.some(a => a.id === student.id));
+  const container = document.getElementById('studentEnrolledGroupsList');
+  
+  if (container) {
+    container.innerHTML = '';
+
+    let dbUserAsist = [];
+    let dbSessions = [];
+    if (state.supabaseClient) {
+      const { data: aData } = await state.supabaseClient.from('asistencias').select('*').eq('alumno_id', student.id);
+      const { data: sData } = await state.supabaseClient.from('sesiones').select('*');
+      dbUserAsist = aData || [];
+      dbSessions = sData || [];
+    }
+
+    if (enrolledGroups.length === 0) {
+      container.innerHTML = `<div class="p-4 bg-cream-50 rounded-2xl text-center text-xs text-slate-500 border border-cream-200">No estás inscrito en materias. Presiona <b>"Unirme a una materia"</b> e ingresa el código.</div>`;
+    } else {
+      enrolledGroups.forEach(g => {
+        const groupSessions = dbSessions.filter(s => s.grupo_id === g.id);
+        const userGroupAsist = dbUserAsist.filter(a => groupSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente');
+        const totalSess = groupSessions.length;
+        const userAtt = userGroupAsist.length;
+        const pct = totalSess > 0 ? Math.round((userAtt / totalSess) * 100) : 100;
+
+        const div = document.createElement('div');
+        div.className = "p-3.5 bg-white rounded-2xl border border-cream-200 flex justify-between items-center text-xs shadow-sm";
+        div.innerHTML = `
+          <div>
+            <p class="font-bold text-slate-900 text-sm">${g.materia}</p>
+            <p class="text-[11px] text-slate-500 font-normal">${g.grupo} · Código: ${g.codigo}</p>
+            <p class="text-[11px] text-cornflower-600 font-bold mt-1">${userAtt} de ${totalSess} clases (${pct}%)</p>
+          </div>
+          <button onclick="unenrollStudentFromGroup('${g.id}', '${g.materia}')" class="px-2.5 py-1.5 bg-sangria-50 hover:bg-sangria-100 text-sangria-600 rounded-xl text-[11px] font-bold border border-sangria-200 transition flex items-center space-x-1" title="Dar de baja materia">
+            <i class="fa-solid fa-trash-can text-[10px]"></i>
+            <span>Baja</span>
+          </button>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    const historyTbody = document.getElementById('tblStudentHistoryBody');
+    if (historyTbody) {
+      historyTbody.innerHTML = '';
+      if (dbSessions.length === 0) {
+        historyTbody.innerHTML = `<tr><td colspan="3" class="p-3 text-center text-slate-400">Sin clases registradas aún.</td></tr>`;
+      } else {
+        dbSessions.forEach(sess => {
+          const grp = (state.groups || []).find(g => g.id === sess.grupo_id);
+          if (grp && grp.alumnos && grp.alumnos.some(a => a.id === student.id)) {
+            const asist = dbUserAsist.find(a => a.sesion_id === sess.id);
+            const wasPresent = asist && asist.estado === 'presente';
+            const dt = new Date(sess.fecha || sess.creado_en).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+            const tr = document.createElement('tr');
+            tr.className = "hover:bg-cream-50 transition border-b border-cream-100";
+            tr.innerHTML = `
+              <td class="p-2.5 font-mono text-slate-600">${dt}</td>
+              <td class="p-2.5 font-semibold text-slate-900">${grp.materia}</td>
+              <td class="p-2.5 text-center font-bold">${wasPresent ? '<span class="text-olive-600">✔️ Presente</span>' : '<span class="text-sangria-600">❌ Falta</span>'}</td>
+            `;
+            historyTbody.appendChild(tr);
+          }
+        });
+      }
+    }
+  }
+
+  const activeClass = enrolledGroups.find(g => g.id === state.selectedGroupId && state.sessionActive);
+  const actionBox = document.getElementById('studentActionBox');
+  const inactiveNotice = document.getElementById('studentInactiveNotice');
+  const successBox = document.getElementById('studentSuccessBox');
+
+  if (activeClass && state.sessionActive) {
+    const studentRecord = activeClass.alumnos.find(a => a.id === student.id);
+
+    if (studentRecord && studentRecord.estado === 'presente') {
+      if (actionBox) actionBox.classList.add('hidden');
+      if (inactiveNotice) inactiveNotice.classList.add('hidden');
+      if (successBox) successBox.classList.remove('hidden');
+      const txtTime = document.getElementById('txtSuccessTime');
+      if (txtTime) txtTime.innerText = `Hora: ${studentRecord.hora} · Ubicación Verificada`;
+    } else {
+      if (actionBox) actionBox.classList.remove('hidden');
+      if (inactiveNotice) inactiveNotice.classList.add('hidden');
+      if (successBox) successBox.classList.add('hidden');
+
+      const txtActName = document.getElementById('txtActiveClassName');
+      const txtActGrp = document.getElementById('txtActiveClassGroup');
+      if (txtActName) txtActName.innerText = activeClass.materia;
+      if (txtActGrp) txtActGrp.innerText = `${activeClass.grupo} · Sesión Activa`;
+      requestStudentLiveGpsPreview();
+    }
+  } else {
+    if (actionBox) actionBox.classList.add('hidden');
+    if (successBox) successBox.classList.add('hidden');
+    if (inactiveNotice) inactiveNotice.classList.remove('hidden');
+  }
+}
