@@ -13,12 +13,11 @@ const state = {
   timerInterval: null,
   pollInterval: null,
   attendanceCodeInterval: null,
-  secondsLeft: 900, // 15 MINUTOS (900 SEGUNDOS)
+  secondsLeft: 900,
   selectedGroupId: null,
   reportGroupId: null,
   resetStudentTargetId: null,
 
-  // Classroom GPS Location Reference
   schoolLocation: {
     lat: null,
     lng: null,
@@ -259,43 +258,43 @@ async function submitDocenteLogin(e) {
 
   if (!email || !pass) return showToast("Por favor ingresa tu correo y contraseña.", "warning");
 
-if (state.supabaseClient) {
+  if (state.supabaseClient) {
     try {
-      // 1. Buscamos al profesor por su correo
-      const { data, error } = await state.supabaseClient
-        .from('profesores')
-        .select('*')
-        .ilike('email', email)
-        .maybeSingle();
+      // 1. Intentamos autenticar con Supabase Auth
+      const { data: authData, error: authErr } = await state.supabaseClient.auth.signInWithPassword({
+        email: email,
+        password: pass
+      });
 
-      if (error) {
-        console.error("Error consultando profesor:", error);
+      const userAuthId = authData?.user?.id;
+
+      // 2. Buscamos el perfil en la tabla 'profesores'
+      let query = state.supabaseClient.from('profesores').select('*');
+      if (userAuthId) {
+        query = query.or(`user_id.eq.${userAuthId},email.ilike.${email}`);
+      } else {
+        query = query.ilike('email', email);
       }
+
+      const { data, error } = await query.maybeSingle();
 
       if (data) {
         state.currentUser = { 
-          id: data.id, 
+          id: data.id,             // ID de la tabla profesores (clave primaria requerida por 'grupos.profesor_id')
+          userId: data.user_id,    // UUID de auth.users
           name: data.nombre, 
           email: data.email || email, 
           role: 'profesor' 
         };
       } else {
-        // 2. Si no existe en la tabla pública, asignamos los datos del login actual
-        const userAuth = (await state.supabaseClient.auth.getUser()).data?.user;
-        
-        state.currentUser = { 
-          id: userAuth?.id || 'docente_temp', 
-          name: email.split('@')[0], 
-          email: email, 
-          role: 'profesor' 
-        };
+        return showToast("No se encontró el registro de profesor en la base de datos.", "error");
       }
     } catch(err) { 
       console.error("Error autenticando docente:", err); 
+      return showToast("Error al autenticar con el servidor.", "error");
     }
   }
 
-  // 3. Validamos que currentUser exista antes de continuar
   if (!state.currentUser) {
     showToast("No se pudo obtener la información del profesor", "error");
     return;
@@ -323,7 +322,14 @@ async function submitAlumnoLogin(e) {
         .maybeSingle();
 
       if (data) {
-        state.currentUser = { id: data.id, name: data.nombre_completo, matricula: data.matricula, email: data.email, role: 'alumno' };
+        state.currentUser = { 
+          id: data.id, 
+          userId: data.user_id, 
+          name: data.nombre_completo, 
+          matricula: data.matricula, 
+          email: data.email, 
+          role: 'alumno' 
+        };
       } else {
         return showToast("No se encontró ningún alumno con ese ID.", "error");
       }
@@ -348,9 +354,16 @@ async function submitAlumnoRegister(e) {
 
   if (state.supabaseClient) {
     try {
+      // Registrar usuario en Supabase Auth primero si es necesario
+      const { data: authData } = await state.supabaseClient.auth.signUp({
+        email: email || `${mat.toLowerCase()}@utec.edu.mx`,
+        password: pass
+      });
+
       const { data, error } = await state.supabaseClient
         .from('alumnos')
         .insert([{
+          user_id: authData?.user?.id || null,
           matricula: mat,
           nombre_completo: name,
           email: email || `${mat.toLowerCase()}@utec.edu.mx`
@@ -361,34 +374,20 @@ async function submitAlumnoRegister(e) {
       if (error) {
         return showToast(`Error Supabase: ${error.message}`, "error");
       } else if (data) {
-        state.currentUser = { id: data.id, name: data.nombre_completo, matricula: data.matricula, email: data.email, role: 'alumno' };
+        state.currentUser = { 
+          id: data.id, 
+          userId: data.user_id, 
+          name: data.nombre_completo, 
+          matricula: data.matricula, 
+          email: data.email, 
+          role: 'alumno' 
+        };
         showToast(`¡Perfil guardado en Supabase!`, "success");
       }
     } catch(err) { return; }
   }
 
   await loadGroupsData();
-
-  if (state.selectedGroupId) {
-    const grp = state.groups.find(g => g.id === state.selectedGroupId);
-    if (grp) {
-      let st = grp.alumnos.find(a => a.id === state.currentUser.id);
-      if (!st) {
-        st = {
-          id: state.currentUser.id,
-          nombre: state.currentUser.name,
-          matricula: state.currentUser.matricula,
-          email: state.currentUser.email,
-          estado: 'falta',
-          hora: '--:--',
-          deviceId: '-',
-          sospechoso: false
-        };
-        grp.alumnos.push(st);
-      }
-    }
-  }
-
   finalizeLogin(true);
 }
 
@@ -428,7 +427,14 @@ async function closeExpiredActiveSessions() {
 async function loadGroupsData() {
   if (state.supabaseClient) {
     try {
-      const { data: dbGroups } = await state.supabaseClient.from('grupos').select('*');
+      let groupsQuery = state.supabaseClient.from('grupos').select('*');
+      
+      // Filtrar materias del profesor actual para mantener privacidad de datos
+      if (state.currentUser && state.currentUser.role === 'profesor') {
+        groupsQuery = groupsQuery.eq('profesor_id', state.currentUser.id);
+      }
+
+      const { data: dbGroups } = await groupsQuery;
       const { data: dbAlumnos } = await state.supabaseClient.from('alumnos').select('*');
       const { data: dbInscripciones } = await state.supabaseClient.from('inscripciones').select('*');
 
@@ -1081,7 +1087,7 @@ async function saveNewGroup() {
       const { data, error } = await state.supabaseClient
         .from('grupos')
         .insert([{
-          profesor_id: state.currentUser.id,
+          profesor_id: state.currentUser.id, // Requerido por la clave foránea 'profesores.id'
           nombre_materia: mat,
           nombre_grupo: grp,
           periodo: cod
@@ -1177,12 +1183,22 @@ async function saveResetStudentPassword() {
   closeModalResetPass();
 }
 
-function removeStudentFromGroup(studentId) {
+async function removeStudentFromGroup(studentId) {
+  if (state.supabaseClient && state.selectedGroupId) {
+    try {
+      await state.supabaseClient
+        .from('inscripciones')
+        .delete()
+        .eq('grupo_id', state.selectedGroupId)
+        .eq('alumno_id', studentId);
+    } catch(e) { console.error("Error al borrar inscripción:", e); }
+  }
+
   const selected = state.groups.find(g => g.id === state.selectedGroupId);
   if (selected) {
     selected.alumnos = selected.alumnos.filter(a => a.id !== studentId);
     renderManagementView();
-    showToast("Alumno removido de la lista.", "info");
+    showToast("Alumno removido del grupo.", "info");
   }
 }
 
