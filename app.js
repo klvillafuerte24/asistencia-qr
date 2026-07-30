@@ -543,9 +543,7 @@ async function loadGroupsData() {
   if (!state.selectedGroupId && state.groups.length > 0) {
     state.selectedGroupId = state.groups[0].id;
   }
-  if (!state.reportGroupId && state.groups.length > 0) {
-    state.reportGroupId = state.groups[0].id;
-  }
+  //if (!state.reportGroupId && state.groups.length > 0) {    state.reportGroupId = state.groups[0].id;}
 }
 
 function logout() {
@@ -620,6 +618,7 @@ function navigateTab(tab) {
     renderStudentPortal();
   } else if (tab === 'reportes') {
     document.getElementById('view-reportes').classList.remove('hidden');
+    state.reportGroupId = null; // Reinicia a null para mantener la pantalla en limpio al hacer clic en Reportes
     populateReportGroupSelector();
     renderReports();
   }
@@ -1323,7 +1322,10 @@ async function saveNewGroup() {
 
 function openModalAddRegisteredStudent() {
   const select = document.getElementById('selectUnenrolledStudent');
+  const searchInput = document.getElementById('inputSearchUnenrolled');
   if (!select) return;
+
+  if (searchInput) searchInput.value = ''; // Limpia el buscador
   select.innerHTML = '';
 
   const grp = state.groups.find(g => g.id === state.selectedGroupId);
@@ -1334,15 +1336,38 @@ function openModalAddRegisteredStudent() {
   if (unenrolled.length === 0) {
     select.innerHTML = `<option value="">No hay alumnos pendientes por inscribir</option>`;
   } else {
-    unenrolled.forEach(s => {
+    // 1. Agregamos opción vacía seleccionada por defecto
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = "";
+    defaultOpt.innerText = "-- Selecciona un alumno --";
+    defaultOpt.selected = true;
+    defaultOpt.disabled = true;
+    select.appendChild(defaultOpt);
+
+    // 2. Insertamos a los alumnos ordenados alfabéticamente
+    const sortedUnenrolled = sortStudentsAlphabetically(unenrolled);
+    sortedUnenrolled.forEach(s => {
       const opt = document.createElement('option');
       opt.value = s.id;
-      opt.innerText = `${s.nombre_completo} (${s.matricula})`;
+      opt.innerText = `${s.nombre_completo || (s.nombre + ' ' + s.apellido)} (${s.matricula})`;
       select.appendChild(opt);
     });
   }
 
   document.getElementById('modalAddRegisteredStudent').classList.remove('hidden');
+}
+
+// Función para filtrar las opciones del select en tiempo real mientras escribes
+function filterUnenrolledStudents() {
+  const q = document.getElementById('inputSearchUnenrolled').value.toLowerCase().trim();
+  const select = document.getElementById('selectUnenrolledStudent');
+  if (!select) return;
+
+  Array.from(select.options).forEach((opt, idx) => {
+    if (idx === 0) return; // Conservar la opción por defecto
+    const text = opt.text.toLowerCase();
+    opt.style.display = text.includes(q) ? '' : 'none';
+  });
 }
 
 function closeModalAddRegisteredStudent() {

@@ -625,20 +625,28 @@
     </div>
   </div>
 
-  <div id="modalAddRegisteredStudent" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+<div id="modalAddRegisteredStudent" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-cream-200">
       <div class="flex justify-between items-center pb-2 border-b border-cream-200">
         <h3 class="font-display font-bold text-sm text-slate-900">Inscribir Alumno Registrado</h3>
         <button onclick="closeModalAddRegisteredStudent()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <p class="text-xs text-slate-500">Selecciona un alumno registrado en el sistema para inscribirlo directamente en esta materia.</p>
+      
       <div class="space-y-3 text-xs">
+        <!-- BUSCADOR CON LUPA -->
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
+          <input type="text" id="inputSearchUnenrolled" oninput="filterUnenrolledStudents()" placeholder="Buscar por nombre o matrícula…" class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-3.5 py-2.5 font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+        </div>
+
         <div>
           <label class="block font-bold text-slate-600 mb-1">Seleccionar Alumno</label>
           <select id="selectUnenrolledStudent" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-3 font-bold text-slate-800 focus:outline-none focus:border-cornflower-500">
           </select>
         </div>
       </div>
+
       <div class="flex space-x-2 pt-2">
         <button onclick="enrollSelectedStudentDirectly()" class="flex-1 py-3 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs shadow-pill transition">Inscribir al Grupo</button>
         <button onclick="closeModalAddRegisteredStudent()" class="py-3 px-4 bg-cream-100 text-slate-600 font-semibold rounded-2xl text-xs">Cancelar</button>
