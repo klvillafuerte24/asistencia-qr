@@ -135,12 +135,14 @@
 
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Contraseña / Clave</label>
-            <div class="relative">
+            <div class="relative flex items-center">
               <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
-              <input id="inputDocentePass" type="password" placeholder="Tu contraseña" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+              <input id="inputDocentePass" type="password" placeholder="Tu contraseña" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-10 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+              <button type="button" onclick="togglePasswordVisibility('inputDocentePass', 'iconPassDocente')" class="absolute right-3 text-slate-400 hover:text-slate-600 focus:outline-none p-1">
+                <i id="iconPassDocente" class="fa-solid fa-eye text-xs"></i>
+              </button>
             </div>
           </div>
-
           <div class="flex items-center space-x-2 text-xs text-slate-600">
             <input type="checkbox" id="chkRememberDocente" class="rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500">
             <label for="chkRememberDocente" class="font-medium cursor-pointer">Recordar mi sesión en este dispositivo</label>
@@ -170,9 +172,12 @@
 
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">Contraseña</label>
-              <div class="relative">
+              <div class="relative flex items-center">
                 <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
-                <input id="inputAlumnoPass" type="password" placeholder="Tu clave registrada" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+                <input id="inputAlumnoPass" type="password" placeholder="Tu clave registrada" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-10 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+                <button type="button" onclick="togglePasswordVisibility('inputAlumnoPass', 'iconPassAlumno')" class="absolute right-3 text-slate-400 hover:text-slate-600 focus:outline-none p-1">
+                  <i id="iconPassAlumno" class="fa-solid fa-eye text-xs"></i>
+                </button>
               </div>
             </div>
 
@@ -194,9 +199,9 @@
             </div>
 
             <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">ID / Matrícula (Iniciales + Año Nacimiento)</label>
-              <input id="inputRegMatricula" type="text" placeholder="Ej: CMR2003" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-cornflower-500 uppercase">
-              <p class="text-[10px] text-slate-400 mt-1">Sugerencia: Usa tus iniciales y tu año de nacimiento (Ej: CMR2003).</p>
+              <label class="block text-xs font-bold text-slate-600 mb-1">ID / Matrícula</label>
+              <input id="inputRegMatricula" type="text" placeholder="Ej. KV2407" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500 uppercase">
+              <p class="text-[10px] text-slate-400 mt-1">Sugerencia: Usa tus iniciales + día y mes de nacimiento (Ej. KV2407).</p>
             </div>
 
             <div>
@@ -206,7 +211,12 @@
 
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">Crear Contraseña</label>
-              <input id="inputRegPass" type="password" placeholder="Mínimo 6 caracteres" required minlength="6" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+              <div class="relative flex items-center">
+                <input id="inputRegPass" type="password" placeholder="Mínimo 6 caracteres" required minlength="6" class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-3.5 pr-10 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+                <button type="button" onclick="togglePasswordVisibility('inputRegPass', 'iconPassReg')" class="absolute right-3 text-slate-400 hover:text-slate-600 focus:outline-none p-1">
+                  <i id="iconPassReg" class="fa-solid fa-eye text-xs"></i>
+                </button>
+              </div>
             </div>
 
             <button type="submit" class="w-full py-3.5 bg-peach-500 hover:bg-peach-600 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
@@ -340,7 +350,8 @@
               <table class="w-full text-left text-xs">
                 <thead class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider sticky top-0">
                   <tr>
-                    <th class="p-3.5 rounded-l-xl">Alumno</th>
+                    <th class="p-3.5 rounded-l-xl text-center w-10">#</th>
+                    <th class="p-3.5">Alumno</th>
                     <th class="p-3.5">ID / Matrícula</th>
                     <th class="p-3.5">Hora</th>
                     <th class="p-3.5">Estado</th>
@@ -391,7 +402,8 @@
             <table class="w-full text-left text-xs">
               <thead class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider">
                 <tr>
-                  <th class="p-3.5 rounded-l-xl">Alumno Inscrito</th>
+                  <th class="p-3.5 rounded-l-xl text-center w-10">#</th>
+                  <th class="p-3.5">Alumno Inscrito</th>
                   <th class="p-3.5">ID / Matrícula</th>
                   <th class="p-3.5">Correo</th>
                   <th class="p-3.5 text-right rounded-r-xl">Acción</th>
@@ -502,87 +514,89 @@
       </div>
     </div>
 
-    <!-- VIEW: REPORTES -->
-    <div id="view-reportes" class="hidden space-y-6">
-      <div class="app-card p-6 space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-cream-200">
-          <div>
-            <h2 class="text-base font-display font-bold text-slate-900 flex items-center space-x-2">
-              <i class="fa-solid fa-chart-column text-cornflower-500"></i>
-              <span>Reporte General y Matriz Diaria de Asistencia</span>
-            </h2>
-            <p class="text-xs text-slate-500 mt-0.5">Porcentajes acumulados y registro día por día con palomitas (✔️) y faltas (❌)</p>
-          </div>
+<!-- VISTA REPORTES -->
+<div id="view-reportes" class="hidden space-y-6">
+  
+  <!-- ENCABEZADO Y TARJETAS DE MATERIAS -->
+  <div>
+    <h3 class="font-display font-bold text-lg text-slate-900 mb-1">Materias y Grupos</h3>
+    <p class="text-xs text-slate-500 mb-4">Selecciona una materia para desplegar su reporte general y matriz de asistencia.</p>
+    
+    <!-- Contenedor donde se generan las tarjetas de materias dinámicamente -->
+    <div id="reportGroupCardsContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      <!-- Se llena desde app.js -->
+    </div>
+  </div>
 
-          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <div>
-              <select id="selectReportMateria" onchange="onReportMateriaChange()" class="w-full sm:w-auto bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cornflower-500 transition">
-              </select>
-            </div>
-            <button onclick="exportCSVMatrix()" class="px-4 py-2.5 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs transition shadow-pill flex items-center justify-center space-x-2">
-              <i class="fa-solid fa-file-excel"></i>
-              <span>Exportar Excel (CSV)</span>
-            </button>
-          </div>
-        </div>
+  <!-- SECCIÓN DEL REPORTE DETALLADO (Oculto por defecto hasta elegir una materia) -->
+  <div id="reportDetailSection" class="hidden bg-white p-6 rounded-3xl shadow-sm border border-cream-200 space-y-6">
+    
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-cream-200">
+      <div>
+        <h4 id="lblSelectedReportMateria" class="font-display font-bold text-xl text-slate-900">Materia Seleccionada</h4>
+        <p class="text-xs text-slate-500">Porcentajes acumulados y registro día por día.</p>
+      </div>
+      <button onclick="exportCSVMatrix()" class="px-4 py-2 bg-cornflower-600 hover:bg-cornflower-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-sm">
+        <i class="fa-solid fa-file-excel"></i>
+        <span>Exportar Excel (CSV)</span>
+      </button>
+    </div>
 
-        <div class="flex space-x-2 border-b border-cream-200 pb-2 text-xs font-bold">
-          <button id="btnSubReportAcumulado" onclick="switchReportSubTab('acumulado')" class="px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition">
-            <i class="fa-solid fa-list-check mr-1.5"></i> Resumen Acumulado
-          </button>
-          <button id="btnSubReportMatriz" onclick="switchReportSubTab('matriz')" class="px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition">
-            <i class="fa-solid fa-calendar-days mr-1.5"></i> Matriz Diaria por Fecha
-          </button>
-          <button id="btnSubReportSesiones" onclick="switchReportSubTab('sesiones')" class="px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition">
-            <i class="fa-solid fa-trash-can mr-1.5"></i> Gestionar Sesiones
-          </button>
-        </div>
+    <!-- Pestañas de Sub-Reportes -->
+    <div class="flex space-x-2 bg-cream-50 p-1.5 rounded-2xl border border-cream-200 w-fit">
+      <button id="btnSubReportAcumulado" onclick="switchReportSubTab('acumulado')" class="px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold text-xs">Resumen Acumulado</button>
+      <button id="btnSubReportMatriz" onclick="switchReportSubTab('matriz')" class="px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition font-bold text-xs">Matriz Diaria por Fecha</button>
+      <button id="btnSubReportSesiones" onclick="switchReportSubTab('sesiones')" class="px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition font-bold text-xs">Gestionar Sesiones</button>
+    </div>
 
-        <div id="secReportAcumulado" class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider">
-              <tr>
-                <th class="p-3.5 rounded-l-xl">Alumno</th>
-                <th class="p-3.5">ID / Matrícula</th>
-                <th class="p-3.5 text-center">Sesiones Totales</th>
-                <th class="p-3.5 text-center">Presentes</th>
-                <th class="p-3.5 text-center">Faltas</th>
-                <th class="p-3.5 text-center rounded-r-xl">% Asistencia Global</th>
-              </tr>
-            </thead>
-            <tbody id="tblReportsBody" class="divide-y divide-cream-100">
-            </tbody>
-          </table>
-        </div>
-
-        <div id="secReportMatriz" class="hidden overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead id="tblMatrixHeader" class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider">
-            </thead>
-            <tbody id="tblMatrixBody" class="divide-y divide-cream-100">
-            </tbody>
-          </table>
-        </div>
-
-        <div id="secReportSesiones" class="hidden space-y-4">
-          <p class="text-xs text-slate-500">¿Creaste un código QR por error en esta materia? Aquí puedes borrar la sesión para limpiar los reportes.</p>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider">
-                <tr>
-                  <th class="p-3 rounded-l-xl">Fecha / Hora</th>
-                  <th class="p-3">Token QR</th>
-                  <th class="p-3">Estado</th>
-                  <th class="p-3 text-right rounded-r-xl">Acción</th>
-                </tr>
-              </thead>
-              <tbody id="tblSessionsManageBody" class="divide-y divide-cream-100">
-              </tbody>
-            </table>
-          </div>
-        </div>
+    <!-- TABLAS DE CONTENIDO -->
+    <div id="secReportAcumulado">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="bg-cream-100 text-slate-600 font-bold border-b border-cream-200">
+              <th class="p-3.5 rounded-l-xl text-center w-10">#</th>
+              <th class="p-3.5">ALUMNO</th>
+              <th class="p-3.5">ID / MATRÍCULA</th>
+              <th class="p-3.5 text-center">SESIONES TOTALES</th>
+              <th class="p-3.5 text-center">PRESENTES</th>
+              <th class="p-3.5 text-center">FALTAS</th>
+              <th class="p-3.5 text-center rounded-r-xl">% ASISTENCIA GLOBAL</th>
+            </tr>
+          </thead>
+          <tbody id="tblReportsBody" class="divide-y divide-cream-100"></tbody>
+        </table>
       </div>
     </div>
+
+    <div id="secReportMatriz" class="hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead id="tblMatrixHeader" class="bg-cream-100 text-slate-600 font-bold"></thead>
+          <tbody id="tblMatrixBody" class="divide-y divide-cream-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+
+    <div id="secReportSesiones" class="hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="bg-cream-100 text-slate-600 font-bold border-b border-cream-200">
+              <th class="p-3.5 rounded-l-xl">FECHA / HORA</th>
+              <th class="p-3.5">CÓDIGO QR</th>
+              <th class="p-3.5">ESTADO</th>
+              <th class="p-3.5 text-right rounded-r-xl">ACCIONES</th>
+            </tr>
+          </thead>
+          <tbody id="tblSessionsManageBody" class="divide-y divide-cream-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
 
   </main>
 

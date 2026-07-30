@@ -350,28 +350,56 @@ async function submitAlumnoLogin(e) {
 
 async function submitAlumnoRegister(e) {
   e.preventDefault();
-  const name = document.getElementById('inputRegNombre').value.trim();
-  const mat = document.getElementById('inputRegMatricula').value.trim().toUpperCase();
+  const rawName = document.getElementById('inputRegNombre').value.trim();
+  const baseMat = document.getElementById('inputRegMatricula').value.trim().toUpperCase();
   const email = document.getElementById('inputRegEmail').value.trim();
   const pass = document.getElementById('inputRegPass').value.trim();
 
-  if (!name || !mat || !pass) return showToast("Completa los campos obligatorios.", "warning");
+  if (!rawName || !baseMat || !pass) return showToast("Completa los campos obligatorios.", "warning");
 
   if (state.supabaseClient) {
     try {
-      // Registrar usuario en Supabase Auth primero si es necesario
+      // 1. Verificar si la matrícula ya existe y generar una única si hay duplicado
+      let uniqueMatricula = baseMat;
+      let counter = 1;
+
+      while (true) {
+        const { data: existingMat } = await state.supabaseClient
+          .from('alumnos')
+          .select('id')
+          .eq('matricula', uniqueMatricula)
+          .maybeSingle();
+
+        if (!existingMat) break; // La matrícula está libre
+        uniqueMatricula = `${baseMat}-${counter}`;
+        counter++;
+      }
+
+      if (uniqueMatricula !== baseMat) {
+        showToast(`El ID ya existía. Se te asignó automáticamente: ${uniqueMatricula}`, "info");
+      }
+
+      // 2. Extraer nombre y apellido de forma básica
+      const nameParts = rawName.split(' ');
+      const firstName = nameParts[0] || rawName;
+      const lastName = nameParts.slice(1).join(' ') || '';
+
+      // 3. Crear usuario en Auth si es necesario
       const { data: authData } = await state.supabaseClient.auth.signUp({
-        email: email || `${mat.toLowerCase()}@utec.edu.mx`,
+        email: email || `${uniqueMatricula.toLowerCase()}@utec.edu.mx`,
         password: pass
       });
 
+      // 4. Insertar registro en la tabla 'alumnos'
       const { data, error } = await state.supabaseClient
         .from('alumnos')
         .insert([{
           user_id: authData?.user?.id || null,
-          matricula: mat,
-          nombre_completo: name,
-          email: email || `${mat.toLowerCase()}@utec.edu.mx`
+          matricula: uniqueMatricula,
+          nombre_completo: rawName,
+          nombre: firstName,
+          apellido: lastName,
+          email: email || `${uniqueMatricula.toLowerCase()}@utec.edu.mx`
         }])
         .select()
         .single();
@@ -387,9 +415,12 @@ async function submitAlumnoRegister(e) {
           email: data.email, 
           role: 'alumno' 
         };
-        showToast(`¡Perfil guardado en Supabase!`, "success");
+        showToast(`¡Perfil registrado correctamente!`, "success");
       }
-    } catch(err) { return; }
+    } catch(err) { 
+      console.error("Error en registro:", err);
+      return showToast("Ocurrió un error al registrar el perfil.", "error"); 
+    }
   }
 
   await loadGroupsData();
@@ -610,21 +641,182 @@ function populateGroupSelectors() {
   }
 }
 
+// Asegúrate de que al inicio state.reportGroupId empiece en null
+state.reportGroupId = null;
+
 function populateReportGroupSelector() {
-  const sel = document.getElementById('selectReportMateria');
-  if (!sel) return;
-  sel.innerHTML = '';
-  state.groups.forEach(g => {
-    const opt = document.createElement('option');
-    opt.value = g.id;
-    opt.innerText = `${g.materia} · ${g.grupo}`;
-    sel.appendChild(opt);
-  });
-  
-  if (!state.reportGroupId && state.groups.length > 0) {
-    state.reportGroupId = state.selectedGroupId || state.groups[0].id;
+  const container = document.getElementById('reportGroupCardsContainer');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (state.groups.length === 0) {
+    container.innerHTML = `<div class="p-4 bg-white rounded-2xl border border-cream-200 text-xs text-slate-500 col-span-full">No tienes materias registradas aún.</div>`;
+    return;
   }
-  sel.value = state.reportGroupId;
+
+  state.groups.forEach(g => {
+    const isSelected = g.id === state.reportGroupId;
+    const card = document.createElement('div');
+    card.onclick = () => {
+      state.reportGroupId = g.id;
+      populateReportGroupSelector(); // Re-renderiza para marcar la tarjeta activa
+      renderReports();
+    };
+
+    // Estilo tipo tarjeta UI Dashboard limpia
+    card.className = `p-4 rounded-2xl border cursor-pointer transition-all duration-200 flex items-center justify-between ${
+      isSelected 
+        ? 'bg-cornflower-50 border-cornflower-500 shadow-md ring-2 ring-cornflower-200' 
+        : 'bg-white border-cream-200 hover:border-cornflower-300 hover:shadow-sm'
+    }`;
+
+    card.innerHTML = `
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl ${isSelected ? 'bg-cornflower-600 text-white' : 'bg-cornflower-100 text-cornflower-700'} flex items-center justify-center font-bold text-sm">
+          <i class="fa-solid fa-graduation-cap"></i>
+        </div>
+        <div>
+          <h4 class="font-display font-bold text-sm text-slate-900">${g.materia}</h4>
+          <p class="text-xs text-slate-500">${g.grupo} · ${g.alumnos.length} Alumnos</p>
+        </div>
+      </div>
+      <div class="text-right">
+        <span class="text-[10px] font-mono font-bold px-2 py-1 rounded-md uppercase ${isSelected ? 'bg-cornflower-200 text-cornflower-800' : 'bg-cream-100 text-slate-600'}">${g.codigo}</span>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+async function renderReports() {
+  const detailSection = document.getElementById('reportDetailSection');
+  const tbody = document.getElementById('tblReportsBody');
+  if (!tbody) return;
+
+  // Si NO hay materia seleccionada, oculta el detalle
+  if (!state.reportGroupId) {
+    if (detailSection) detailSection.classList.add('hidden');
+    return;
+  }
+
+  // Si HAY materia seleccionada, muestra el detalle
+  if (detailSection) detailSection.classList.remove('hidden');
+
+  const grp = state.groups.find(g => g.id === state.reportGroupId);
+  if (!grp) return;
+
+  const lblMateria = document.getElementById('lblSelectedReportMateria');
+  if (lblMateria) lblMateria.innerText = `${grp.materia} · Grupo ${grp.grupo}`;
+
+  tbody.innerHTML = '';
+
+  let dbSessions = [];
+  let dbAttendances = [];
+
+  if (state.supabaseClient) {
+    const { data: sData } = await state.supabaseClient
+      .from('sesiones')
+      .select('*')
+      .eq('grupo_id', grp.id)
+      .order('fecha', { ascending: true });
+
+    const { data: aData } = await state.supabaseClient.from('asistencias').select('*');
+    dbSessions = sData || [];
+    dbAttendances = aData || [];
+  }
+
+  const totalSessions = dbSessions.length;
+
+  if (grp.alumnos.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
+  } else {
+    grp.alumnos.forEach(st => {
+      const studentAtt = dbAttendances.filter(a => a.alumno_id === st.id && dbSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente').length;
+      const studentFaltas = Math.max(0, totalSessions - studentAtt);
+      const pct = totalSessions > 0 ? Math.round((studentAtt / totalSessions) * 100) : 100;
+
+      let pctBadge = "bg-olive-100 text-olive-600 border-olive-200";
+      if (pct < 80) pctBadge = "bg-peach-100 text-peach-500 border-peach-200";
+      if (pct < 70) pctBadge = "bg-sangria-100 text-sangria-600 border-sangria-200";
+
+      const tr = document.createElement('tr');
+      tr.className = "hover:bg-cream-50 transition";
+      tr.innerHTML = `
+        <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
+        <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
+        <td class="p-3.5 text-center font-semibold text-slate-700">${totalSessions}</td>
+        <td class="p-3.5 text-center font-semibold text-olive-600">${studentAtt}</td>
+        <td class="p-3.5 text-center font-semibold text-sangria-600">${studentFaltas}</td>
+        <td class="p-3.5 text-center">
+          <span class="px-3 py-1 rounded-lg text-xs font-black border ${pctBadge}">
+            ${pct}%
+          </span>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // MATRIZ Y GESTION DE SESIONES
+  const mHeader = document.getElementById('tblMatrixHeader');
+  const mBody = document.getElementById('tblMatrixBody');
+
+  if (mHeader && mBody) {
+    mHeader.innerHTML = '';
+    mBody.innerHTML = '';
+
+    let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
+    dbSessions.forEach(s => {
+      const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
+      headerRow += `<th class="p-3.5 text-center font-mono">${dtStr}</th>`;
+    });
+    headerRow += `<th class="p-3.5 text-center rounded-r-xl">%</th></tr>`;
+    mHeader.innerHTML = headerRow;
+
+    if (grp.alumnos.length === 0) {
+      mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 3}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
+    } else {
+      grp.alumnos.forEach(st => {
+        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
+        let attCount = 0;
+
+        dbSessions.forEach(s => {
+          const hasAtt = dbAttendances.some(a => a.sesion_id === s.id && a.alumno_id === st.id && a.estado === 'presente');
+          if (hasAtt) attCount++;
+          tr += `<td class="p-3 text-center text-sm">${hasAtt ? '✔️' : '❌'}</td>`;
+        });
+
+        const pct = totalSessions > 0 ? Math.round((attCount / totalSessions) * 100) : 100;
+        tr += `<td class="p-3 text-center font-extrabold text-slate-800">${pct}%</td></tr>`;
+        mBody.innerHTML += tr;
+      });
+    }
+  }
+
+  const sessBody = document.getElementById('tblSessionsManageBody');
+  if (sessBody) {
+    sessBody.innerHTML = '';
+    if (dbSessions.length === 0) {
+      sessBody.innerHTML = `<tr><td colspan="4" class="p-3 text-center text-slate-400">Sin sesiones registradas en esta materia.</td></tr>`;
+    } else {
+      dbSessions.forEach(s => {
+        const dtStr = new Date(s.fecha || s.creado_en).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-cream-50 transition";
+        tr.innerHTML = `
+          <td class="p-3 font-mono text-slate-700">${dtStr}</td>
+          <td class="p-3 font-mono font-bold text-cornflower-700">${s.token_qr}</td>
+          <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700' : 'bg-slate-100 text-slate-600'}">${s.estado}</span></td>
+          <td class="p-3 text-right">
+            <button onclick="deleteSessionFromSupabase('${s.id}')" class="px-3 py-1 bg-sangria-100 hover:bg-sangria-200 text-sangria-700 font-bold rounded-lg text-xs transition">
+              <i class="fa-solid fa-trash-can mr-1"></i> Eliminar
+            </button>
+          </td>
+        `;
+        sessBody.appendChild(tr);
+      });
+    }
+  }
 }
 
 function onReportMateriaChange() {
@@ -934,7 +1126,10 @@ function renderLiveList() {
 
   let cPresente = 0, cFalta = 0, cAlertas = 0;
 
-  grp.alumnos.forEach(st => {
+  // Ordenamos alfabéticamente
+  const sortedAlumnos = sortStudentsAlphabetically(grp.alumnos);
+
+  sortedAlumnos.forEach((st, idx) => {
     if (st.estado === 'presente') cPresente++;
     if (st.estado === 'falta') cFalta++;
     if (st.sospechoso) cAlertas++;
@@ -945,6 +1140,7 @@ function renderLiveList() {
     const tr = document.createElement('tr');
     tr.className = "hover:bg-cream-50 transition";
     tr.innerHTML = `
+      <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
       <td class="p-3.5 font-semibold text-slate-900">
         ${st.nombre}
         ${st.sospechoso ? '<i class="fa-solid fa-triangle-exclamation text-amber-500 ml-1" title="Alerta GPS"></i>' : ''}
@@ -972,6 +1168,8 @@ function renderLiveList() {
   document.getElementById('cntFaltas').innerText = cFalta;
   document.getElementById('cntAlertas').innerText = cAlertas;
 }
+
+
 
 async function manualSetAttendance(studentId, newStatus) {
   const grp = state.groups.find(g => g.id === state.selectedGroupId);
@@ -1052,17 +1250,19 @@ function renderManagementView() {
     const rosterTbody = document.getElementById('tblRosterBody');
     rosterTbody.innerHTML = '';
 
-    if (selected.alumnos.length === 0) {
+   if (selected.alumnos.length === 0) {
       rosterTbody.innerHTML = `
         <tr>
-          <td colspan="4" class="p-4 text-center text-slate-400 font-medium">Aún no hay alumnos. Comparte el código <b>${selected.codigo}</b> o presiona "Inscribir Alumno Existente".</td>
+          <td colspan="5" class="p-4 text-center text-slate-400 font-medium">Aún no hay alumnos. Comparte el código <b>${selected.codigo}</b> o presiona "Inscribir Alumno Existente".</td>
         </tr>
       `;
     } else {
-      selected.alumnos.forEach(st => {
+      const sortedRoster = sortStudentsAlphabetically(selected.alumnos);
+      sortedRoster.forEach((st, idx) => {
         const tr = document.createElement('tr');
         tr.className = "hover:bg-cream-50 transition";
         tr.innerHTML = `
+          <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
           <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
           <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
           <td class="p-3.5 text-slate-500">${st.email || 'N/A'}</td>
@@ -1078,8 +1278,8 @@ function renderManagementView() {
         rosterTbody.appendChild(tr);
       });
     }
-  }
 }
+
 
 function openModalCreateGroup() { document.getElementById('modalCreateGroup').classList.remove('hidden'); }
 function closeModalCreateGroup() { document.getElementById('modalCreateGroup').classList.add('hidden'); }
@@ -1413,6 +1613,21 @@ function getGeolocationErrorMessage(error) {
   return 'No fue posible verificar tu ubicación.';
 }
 
+function togglePasswordVisibility(inputId, iconId) {
+  const input = document.getElementById(inputId);
+  const icon = document.getElementById(iconId);
+  if (!input || !icon) return;
+
+  if (input.type === 'password') {
+    input.type = 'text';
+    icon.classList.remove('fa-eye');
+    icon.classList.add('fa-eye-slash');
+  } else {
+    input.type = 'password';
+    icon.classList.remove('fa-slash-eye', 'fa-eye-slash');
+    icon.classList.add('fa-eye');
+  }
+}
 function getSingleGpsSample(timeout = 12000) {
   return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -1643,15 +1858,26 @@ function switchReportSubTab(sub) {
 }
 
 async function renderReports() {
+  const detailSection = document.getElementById('reportDetailSection');
   const tbody = document.getElementById('tblReportsBody');
   if (!tbody) return;
-  tbody.innerHTML = '';
-  
-  const grp = state.groups.find(g => g.id === state.reportGroupId);
-  if (!grp) {
-    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">Selecciona o crea una materia para ver su reporte.</td></tr>`;
+
+  // 1. Si NO hay materia seleccionada, oculta el bloque detallado
+  if (!state.reportGroupId) {
+    if (detailSection) detailSection.classList.add('hidden');
     return;
   }
+
+  // 2. Si HAY materia seleccionada, muestra la sección del reporte
+  if (detailSection) detailSection.classList.remove('hidden');
+
+  const grp = state.groups.find(g => g.id === state.reportGroupId);
+  if (!grp) return;
+
+  const lblMateria = document.getElementById('lblSelectedReportMateria');
+  if (lblMateria) lblMateria.innerText = `${grp.materia} · Grupo ${grp.grupo}`;
+
+  tbody.innerHTML = '';
 
   let dbSessions = [];
   let dbAttendances = [];
@@ -1671,9 +1897,10 @@ async function renderReports() {
   const totalSessions = dbSessions.length;
 
   if (grp.alumnos.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
   } else {
-    grp.alumnos.forEach(st => {
+    const sortedReportAlumnos = sortStudentsAlphabetically(grp.alumnos);
+    sortedReportAlumnos.forEach((st, idx) => {
       const studentAtt = dbAttendances.filter(a => a.alumno_id === st.id && dbSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente').length;
       const studentFaltas = Math.max(0, totalSessions - studentAtt);
       const pct = totalSessions > 0 ? Math.round((studentAtt / totalSessions) * 100) : 100;
@@ -1685,6 +1912,7 @@ async function renderReports() {
       const tr = document.createElement('tr');
       tr.className = "hover:bg-cream-50 transition";
       tr.innerHTML = `
+        <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
         <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
         <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
         <td class="p-3.5 text-center font-semibold text-slate-700">${totalSessions}</td>
@@ -1698,16 +1926,17 @@ async function renderReports() {
       `;
       tbody.appendChild(tr);
     });
+  
   }
 
+  // 3. Renderizado de Matriz Diaria por Fecha
   const mHeader = document.getElementById('tblMatrixHeader');
   const mBody = document.getElementById('tblMatrixBody');
 
   if (mHeader && mBody) {
     mHeader.innerHTML = '';
     mBody.innerHTML = '';
-
-    let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
+let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 w-10 text-center">#</th><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
     dbSessions.forEach(s => {
       const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
       headerRow += `<th class="p-3.5 text-center font-mono">${dtStr}</th>`;
@@ -1716,10 +1945,11 @@ async function renderReports() {
     mHeader.innerHTML = headerRow;
 
     if (grp.alumnos.length === 0) {
-      mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 3}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
+      mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 4}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
     } else {
-      grp.alumnos.forEach(st => {
-        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
+      const sortedMatrixAlumnos = sortStudentsAlphabetically(grp.alumnos);
+      sortedMatrixAlumnos.forEach((st, idx) => {
+        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
         let attCount = 0;
 
         dbSessions.forEach(s => {
@@ -1735,6 +1965,7 @@ async function renderReports() {
     }
   }
 
+  // 4. Renderizado de Gestión de Sesiones
   const sessBody = document.getElementById('tblSessionsManageBody');
   if (sessBody) {
     sessBody.innerHTML = '';
@@ -1893,4 +2124,14 @@ function saveSchoolGpsSettings() {
   if (state.sessionActive) {
     generateNewToken();
   }
+}
+
+function sortStudentsAlphabetically(students) {
+  if (!Array.isArray(students)) return [];
+  return [...students].sort((a, b) => {
+    // Si existe apellido explícito lo usamos, de lo contrario usamos nombre completo
+    const nameA = (a.apellido ? `${a.apellido} ${a.nombre}` : (a.nombre || a.nombre_completo || '')).trim().toLowerCase();
+    const nameB = (b.apellido ? `${b.apellido} ${b.nombre}` : (b.nombre || b.nombre_completo || '')).trim().toLowerCase();
+    return nameA.localeCompare(nameB, 'es', { sensitivity: 'base' });
+  });
 }
