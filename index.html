@@ -155,218 +155,238 @@
         </form>
 
         <!-- FORM: ALUMNO -->
-        <div id="formAlumnoContainer" class="hidden space-y-4">
-          <div class="flex text-xs font-bold border-b border-cream-200">
-            <button id="btnSubTabLogin" type="button" onclick="switchAlumnoMode('login')" class="pb-2 px-3 border-b-2 border-cornflower-500 text-cornflower-700 font-bold">Iniciar Sesión</button>
-            <button id="btnSubTabRegister" type="button" onclick="switchAlumnoMode('register')" class="pb-2 px-3 text-slate-400 hover:text-slate-600 font-bold">Registrarme</button>
-          </div>
+<div id="formAlumnoContainer" class="hidden space-y-4">
+  <div class="flex text-xs font-bold border-b border-cream-200">
+    <button id="btnSubTabLogin" type="button" onclick="switchAlumnoMode('login')" class="pb-2 px-3 border-b-2 border-cornflower-500 text-cornflower-700 font-bold">Iniciar Sesión</button>
+    <button id="btnSubTabRegister" type="button" onclick="switchAlumnoMode('register')" class="pb-2 px-3 text-slate-400 hover:text-slate-600 font-bold">Registrarme</button>
+  </div>
 
-          <form id="formAlumnoLogin" onsubmit="submitAlumnoLogin(event)" class="space-y-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">ID / Matrícula o Correo</label>
-              <div class="relative">
-                <i class="fa-solid fa-id-card absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
-                <input id="inputAlumnoMatricula" type="text" placeholder="Ej: KVR2002" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-3.5 py-2.5 text-xs font-bold font-mono text-slate-900 focus:outline-none focus:border-cornflower-500 uppercase">
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">Contraseña</label>
-              <div class="relative flex items-center">
-                <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
-                <input id="inputAlumnoPass" type="password" placeholder="Tu clave registrada" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-10 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
-                <button type="button" onclick="togglePasswordVisibility('inputAlumnoPass', 'iconPassAlumno')" class="absolute right-3 text-slate-400 hover:text-slate-600 focus:outline-none p-1">
-                  <i id="iconPassAlumno" class="fa-solid fa-eye text-xs"></i>
-                </button>
-              </div>
-            </div>
-
-            <div class="flex items-center space-x-2 text-xs text-slate-600">
-              <input type="checkbox" id="chkRememberAlumno" class="rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500">
-              <label for="chkRememberAlumno" class="font-medium cursor-pointer">Recordar mi sesión en este dispositivo</label>
-            </div>
-
-            <button type="submit" class="w-full py-3.5 bg-olive-500 hover:bg-olive-600 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
-              <i class="fa-solid fa-right-to-bracket"></i>
-              <span>Iniciar Sesión Alumno</span>
-            </button>
-          </form>
-
-          <form id="formAlumnoRegister" onsubmit="submitAlumnoRegister(event)" class="hidden space-y-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">Nombre Completo</label>
-              <input id="inputRegNombre" type="text" placeholder="Ej: Carlos Mendoza Ruiz" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">ID / Matrícula</label>
-              <input id="inputRegMatricula" type="text" placeholder="Ej. KV2407" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500 uppercase">
-              <p class="text-[10px] text-slate-400 mt-1">Sugerencia: Usa tus iniciales + día y mes de nacimiento (Ej. KV2407).</p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">Correo Electrónico (Opcional)</label>
-              <input id="inputRegEmail" type="email" placeholder="alumno@utec.edu.mx" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">Crear Contraseña</label>
-              <div class="relative flex items-center">
-                <input id="inputRegPass" type="password" placeholder="Mínimo 6 caracteres" required minlength="6" class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-3.5 pr-10 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
-                <button type="button" onclick="togglePasswordVisibility('inputRegPass', 'iconPassReg')" class="absolute right-3 text-slate-400 hover:text-slate-600 focus:outline-none p-1">
-                  <i id="iconPassReg" class="fa-solid fa-eye text-xs"></i>
-                </button>
-              </div>
-            </div>
-
-            <button type="submit" class="w-full py-3.5 bg-peach-500 hover:bg-peach-600 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
-              <i class="fa-solid fa-user-plus"></i>
-              <span>Guardar Perfil en Supabase</span>
-            </button>
-          </form>
-        </div>
+  <!-- LOGIN ALUMNO -->
+  <form id="formAlumnoLogin" onsubmit="submitAlumnoLogin(event)" class="space-y-3">
+    <div>
+      <label class="block text-xs font-bold text-slate-600 mb-1">ID / Matrícula o Correo</label>
+      <div class="relative">
+        <i class="fa-solid fa-id-card absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
+        <input id="inputAlumnoMatricula" type="text" placeholder="Ej: KVR2002" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-3.5 py-2.5 text-xs font-bold font-mono text-slate-900 focus:outline-none focus:border-cornflower-500 uppercase">
       </div>
     </div>
 
+    <div>
+      <label class="block text-xs font-bold text-slate-600 mb-1">Contraseña</label>
+      <div class="relative flex items-center">
+        <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-400 text-xs"></i>
+        <input id="inputAlumnoPass" type="password" placeholder="Tu clave registrada" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-10 pr-10 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+        <button type="button" onclick="togglePasswordVisibility('inputAlumnoPass', 'iconPassAlumno')" class="absolute right-3 text-slate-400 hover:text-slate-600 focus:outline-none p-1">
+          <i id="iconPassAlumno" class="fa-solid fa-eye text-xs"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex items-center space-x-2 text-xs text-slate-600">
+      <input type="checkbox" id="chkRememberAlumno" class="rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500">
+      <label for="chkRememberAlumno" class="font-medium cursor-pointer">Recordar mi sesión en este dispositivo</label>
+    </div>
+
+    <button type="submit" class="w-full py-3.5 bg-olive-500 hover:bg-olive-600 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
+      <i class="fa-solid fa-right-to-bracket"></i>
+      <span>Iniciar Sesión Alumno</span>
+    </button>
+  </form>
+
+  <!-- REGISTRO ALUMNO (DIVIDIDO EN NOMBRE Y APELLIDO) -->
+  <form id="formAlumnoRegister" onsubmit="submitAlumnoRegister(event)" class="hidden space-y-3">
+    <div class="grid grid-cols-2 gap-2">
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Nombre(s)</label>
+        <input id="inputRegNombre" type="text" placeholder="Ej: Carlos" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Apellido(s)</label>
+        <input id="inputRegApellido" type="text" placeholder="Ej: Mendoza Ruiz" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-bold text-slate-600 mb-1">ID / Matrícula</label>
+      <input id="inputRegMatricula" type="text" placeholder="Ej. KV2407" required class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500 uppercase">
+      <p class="text-[10px] text-slate-400 mt-1">Sugerencia: Usa tus iniciales + día y mes de nacimiento (Ej. KV2407).</p>
+    </div>
+
+    <div>
+      <label class="block text-xs font-bold text-slate-600 mb-1">Correo Electrónico (Opcional)</label>
+      <input id="inputRegEmail" type="email" placeholder="alumno@utec.edu.mx" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+    </div>
+
+    <div>
+      <label class="block text-xs font-bold text-slate-600 mb-1">Crear Contraseña</label>
+      <div class="relative flex items-center">
+        <input id="inputRegPass" type="password" placeholder="Mínimo 6 caracteres" required minlength="6" class="w-full bg-cream-50 border border-cream-300 rounded-2xl pl-3.5 pr-10 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
+        <button type="button" onclick="togglePasswordVisibility('inputRegPass', 'iconPassReg')" class="absolute right-3 text-slate-400 hover:text-slate-600 focus:outline-none p-1">
+          <i id="iconPassReg" class="fa-solid fa-eye text-xs"></i>
+        </button>
+      </div>
+    </div>
+
+    <button type="submit" class="w-full py-3.5 bg-peach-500 hover:bg-peach-600 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
+      <i class="fa-solid fa-user-plus"></i>
+      <span>Guardar Perfil en Supabase</span>
+    </button>
+  </form>
+</div>
     <!-- VIEW: PROFESOR CLASE -->
-    <div id="view-profesor-clase" class="hidden space-y-6">
-      <div class="app-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
-        <div class="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-          <div class="sm:col-span-6">
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Materia y Grupo Activo</label>
-            <select id="selectMateria" onchange="switchClassGroup()" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-4 py-3 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cornflower-500 transition">
-            </select>
+<div id="view-profesor-clase" class="hidden space-y-6">
+  
+  <!-- TARJETA CABECERA PRINCIPAL DOCENTE REDISEÑADA -->
+  <div class="app-card p-6 space-y-5">
+    
+    <!-- Fila Superior: Materia Grande + Código Destacado + Estado -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-cream-200">
+      <div class="flex-1 space-y-1">
+        <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">Materia y Grupo Activo</label>
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- Selector Grande e Intuitivo -->
+          <select id="selectMateria" onchange="switchClassGroup()" class="bg-cream-50 border-2 border-cornflower-200 rounded-2xl px-4 py-2.5 text-base sm:text-xl font-display font-black text-slate-900 focus:outline-none focus:border-cornflower-500 shadow-sm cursor-pointer max-w-full">
+          </select>
+          <!-- Badge del Código de Inscripción -->
+          <div class="px-3.5 py-1.5 bg-cornflower-100 border border-cornflower-300 rounded-xl flex items-center space-x-1.5 shadow-sm">
+            <span class="text-[10px] font-extrabold text-cornflower-700 uppercase">CÓDIGO:</span>
+            <span id="heroGroupCodeDisplay" class="font-mono font-black text-base text-cornflower-900 tracking-wider">---</span>
           </div>
-          
-          <div class="sm:col-span-3 text-center sm:text-left bg-cornflower-50 border-2 border-cornflower-200 p-2.5 rounded-2xl">
-            <span class="block text-[10px] font-extrabold text-cornflower-600 uppercase tracking-widest">Código Inscripción</span>
-            <span id="heroGroupCodeDisplay" class="text-2xl font-mono font-black text-cornflower-800 tracking-wider">---</span>
-          </div>
-
-          <div class="sm:col-span-3">
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Estado Sesión</label>
-            <div id="statusBadge" class="h-11 px-3 rounded-2xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold flex items-center justify-between">
-              <span>Inactiva</span>
-              <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-            </div>
-          </div>
-        </div>
-
-        <div class="flex items-center space-x-3 pt-2 md:pt-0 border-t md:border-t-0 border-cream-200">
-          <button id="btnStart" onclick="startClassSession()" class="flex-1 md:flex-none px-6 py-3.5 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs sm:text-sm shadow-pill transition active:scale-95 flex items-center justify-center space-x-2">
-            <i class="fa-solid fa-play text-xs"></i>
-            <span>Iniciar QR (15 Min)</span>
-          </button>
-          <button id="btnStop" onclick="stopClassSession()" disabled class="flex-1 md:flex-none px-5 py-3.5 bg-sangria-100 hover:bg-sangria-200 text-sangria-600 border border-sangria-200 font-bold rounded-2xl text-xs sm:text-sm transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center space-x-2">
-            <i class="fa-solid fa-stop text-xs"></i>
-            <span>Cerrar Clase</span>
-          </button>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-5 app-card p-6 flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[420px]">
-          <div id="qrPlaceholder" class="space-y-4 p-6 text-slate-400">
-            <div class="w-20 h-20 mx-auto rounded-3xl bg-cornflower-50 border border-cornflower-100 flex items-center justify-center text-cornflower-500 text-3xl shadow-soft">
-              <i class="fa-solid fa-qrcode"></i>
-            </div>
-            <p class="text-xs font-semibold text-slate-600 max-w-xs mx-auto">Presiona <span class="text-cornflower-600 font-bold">"Iniciar QR"</span> para proyectar el código dinámico en el salón.</p>
-          </div>
-
-          <div id="qrActiveContainer" class="hidden space-y-4 w-full flex flex-col items-center">
-            <div class="w-full bg-cornflower-50 border-2 border-cornflower-200 rounded-2xl p-3 flex items-center justify-between px-5 shadow-inner">
-              <div class="flex items-center space-x-2">
-                <span class="w-3 h-3 rounded-full bg-emerald-500 animate-ping"></span>
-                <span class="text-xs font-extrabold text-cornflower-800 uppercase tracking-wider">Confirmados en Vivo</span>
-              </div>
-              <div class="flex items-baseline space-x-1">
-                <span id="heroRegisteredCount" class="text-3xl font-display font-extrabold text-cornflower-700">0</span>
-                <span class="text-xs font-bold text-slate-500">alumnos</span>
-              </div>
-            </div>
-
-            <span class="px-4 py-1.5 bg-olive-100 text-olive-600 border border-olive-200 rounded-full text-[11px] font-bold uppercase tracking-wider">
-              <i class="fa-solid fa-circle text-[8px] animate-pulse mr-1"></i> Proyectando en Clase
-            </span>
-
-            <div class="relative p-5 bg-white rounded-3xl border-2 border-cornflower-400/30 shadow-card flex items-center justify-center">
-              <div id="qrcode"></div>
-              <div id="radarLine" class="qr-radar-line"></div>
-            </div>
-
-            <div class="w-full max-w-xs bg-slate-900 text-white rounded-2xl px-5 py-4 border border-slate-700 text-center">
-              <p class="text-[10px] font-extrabold uppercase tracking-widest text-cornflower-200">Código del salón</p>
-              <p id="txtAttendanceCode" class="mt-1 text-4xl font-mono font-black tracking-[0.28em] pl-[0.28em]">----</p>
-              <p class="mt-1 text-[10px] text-slate-300">Cambia en <span id="txtAttendanceCodeCountdown" class="font-mono font-bold text-white">01:00</span></p>
-            </div>
-
-            <div class="flex items-center space-x-4 pt-2">
-              <div class="relative w-12 h-12 flex items-center justify-center">
-                <svg class="w-full h-full" viewBox="0 0 36 36">
-                  <path class="text-cream-200" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                  <path id="ringProgress" class="text-cornflower-500 timer-ring-circle" stroke-dasharray="100, 100" stroke-dashoffset="0" stroke-width="3.5" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                </svg>
-                <span id="txtSeconds" class="absolute font-mono font-bold text-[11px] text-slate-800">15:00</span>
-              </div>
-              <div class="text-left">
-                <p class="text-xs font-bold text-slate-800">QR activo por <span id="txtSecondsLabel" class="text-cornflower-600 font-mono">15:00</span></p>
-                <p class="text-[10px] text-slate-400 font-mono">Token: <span id="txtTokenCode" class="font-bold text-cornflower-700">---</span></p>
-              </div>
-            </div>
-            
-            <div class="mt-2 text-[10px] bg-cream-50 border border-cream-200 px-3 py-1.5 rounded-xl font-mono text-slate-600">
-              <i class="fa-solid fa-location-dot text-cornflower-500 mr-1"></i>
-              GPS Salón: <span id="txtTeacherGpsCoords" class="font-bold">Cargando GPS...</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="lg:col-span-7 space-y-6">
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div class="app-card p-4 border-l-4 border-l-olive-500">
-              <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Presentes</span>
-              <p id="cntPresentes" class="text-2xl font-display font-bold text-slate-900 mt-1">0</p>
-            </div>
-            <div class="app-card p-4 border-l-4 border-l-sangria-500">
-              <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Faltas</span>
-              <p id="cntFaltas" class="text-2xl font-display font-bold text-slate-900 mt-1">0</p>
-            </div>
-            <div class="app-card p-4 border-l-4 border-l-amber-500">
-              <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Alertas GPS</span>
-              <p id="cntAlertas" class="text-2xl font-display font-bold text-slate-900 mt-1">0</p>
-            </div>
-          </div>
-
-          <div class="app-card p-5 space-y-4">
-            <div class="flex items-center justify-between gap-2 pb-3 border-b border-cream-200">
-              <h3 class="font-display font-bold text-sm text-slate-900 flex items-center space-x-2">
-                <i class="fa-solid fa-users text-cornflower-500"></i>
-                <span>Alumnos en este Grupo (Sincronización en Vivo)</span>
-              </h3>
-              <input id="searchFilter" onkeyup="filterLiveList()" type="text" placeholder="Buscar alumno..." class="bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-cornflower-500 w-36 sm:w-48 transition">
-            </div>
-
-            <div class="overflow-x-auto max-h-[320px]">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider sticky top-0">
-                  <tr>
-                    <th class="p-3.5 rounded-l-xl text-center w-10">#</th>
-                    <th class="p-3.5">Alumno</th>
-                    <th class="p-3.5">ID / Matrícula</th>
-                    <th class="p-3.5">Hora</th>
-                    <th class="p-3.5">Estado</th>
-                    <th class="p-3.5 text-right rounded-r-xl">Ajuste Manual</th>
-                  </tr>
-                </thead>
-                <tbody id="tblAsistenciaBody" class="divide-y divide-cream-100">
-                </tbody>
-              </table>
-            </div>
-          </div>
+      <!-- Indicador del Estado de la Clase -->
+      <div class="flex items-center space-x-2 bg-cream-50 p-2.5 rounded-2xl border border-cream-200 w-fit">
+        <span class="text-xs font-bold text-slate-500">Estado:</span>
+        <div id="statusBadge" class="px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold flex items-center space-x-2">
+          <span>Inactiva / Cerrada</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
         </div>
       </div>
     </div>
 
+    <!-- Fila Inferior: Iniciar QR a la Izquierda y Detener Clase a la Derecha -->
+    <div class="flex items-center justify-between gap-3 pt-1">
+      <button id="btnStart" onclick="startClassSession()" class="px-6 py-3 bg-cornflower-600 hover:bg-cornflower-700 text-white font-extrabold rounded-2xl text-xs sm:text-sm shadow-pill transition active:scale-95 flex items-center space-x-2">
+        <i class="fa-solid fa-qrcode text-base"></i>
+        <span>Iniciar QR (15 Min)</span>
+      </button>
+
+      <button id="btnStop" onclick="stopClassSession()" disabled class="px-5 py-3 bg-sangria-100 hover:bg-sangria-200 text-sangria-700 border border-sangria-200 font-extrabold rounded-2xl text-xs sm:text-sm transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-2">
+        <i class="fa-solid fa-stop text-sm"></i>
+        <span>Detener Clase</span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- SECCIÓN INFERIOR: VISOR QR Y LISTA EN VIVO -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    
+    <!-- COLUMNA IZQUIERDA: PROYECTOR QR Y TIMER -->
+    <div class="lg:col-span-5 app-card p-6 flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[420px]">
+      <div id="qrPlaceholder" class="space-y-4 p-6 text-slate-400">
+        <div class="w-20 h-20 mx-auto rounded-3xl bg-cornflower-50 border border-cornflower-100 flex items-center justify-center text-cornflower-500 text-3xl shadow-soft">
+          <i class="fa-solid fa-qrcode"></i>
+        </div>
+        <p class="text-xs font-semibold text-slate-600 max-w-xs mx-auto">Presiona <span class="text-cornflower-600 font-bold">"Iniciar QR"</span> arriba para proyectar el código dinámico en el salón.</p>
+      </div>
+
+      <div id="qrActiveContainer" class="hidden space-y-4 w-full flex flex-col items-center">
+        <div class="w-full bg-cornflower-50 border-2 border-cornflower-200 rounded-2xl p-3 flex items-center justify-between px-5 shadow-inner">
+          <div class="flex items-center space-x-2">
+            <span class="w-3 h-3 rounded-full bg-emerald-500 animate-ping"></span>
+            <span class="text-xs font-extrabold text-cornflower-800 uppercase tracking-wider">Confirmados en Vivo</span>
+          </div>
+          <div class="flex items-baseline space-x-1">
+            <span id="heroRegisteredCount" class="text-3xl font-display font-extrabold text-cornflower-700">0</span>
+            <span class="text-xs font-bold text-slate-500">alumnos</span>
+          </div>
+        </div>
+
+        <span class="px-4 py-1.5 bg-olive-100 text-olive-600 border border-olive-200 rounded-full text-[11px] font-bold uppercase tracking-wider">
+          <i class="fa-solid fa-circle text-[8px] animate-pulse mr-1"></i> Proyectando en Clase
+        </span>
+
+        <div class="relative p-5 bg-white rounded-3xl border-2 border-cornflower-400/30 shadow-card flex items-center justify-center">
+          <div id="qrcode"></div>
+          <div id="radarLine" class="qr-radar-line"></div>
+        </div>
+
+        <div class="w-full max-w-xs bg-slate-900 text-white rounded-2xl px-5 py-4 border border-slate-700 text-center">
+          <p class="text-[10px] font-extrabold uppercase tracking-widest text-cornflower-200">Código del salón</p>
+          <p id="txtAttendanceCode" class="mt-1 text-4xl font-mono font-black tracking-[0.28em] pl-[0.28em]">----</p>
+          <p class="mt-1 text-[10px] text-slate-300">Cambia en <span id="txtAttendanceCodeCountdown" class="font-mono font-bold text-white">01:00</span></p>
+        </div>
+
+        <div class="flex items-center space-x-4 pt-2">
+          <div class="relative w-12 h-12 flex items-center justify-center">
+            <svg class="w-full h-full" viewBox="0 0 36 36">
+              <path class="text-cream-200" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+              <path id="ringProgress" class="text-cornflower-500 timer-ring-circle" stroke-dasharray="100, 100" stroke-dashoffset="0" stroke-width="3.5" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+            </svg>
+            <span id="txtSeconds" class="absolute font-mono font-bold text-[11px] text-slate-800">15:00</span>
+          </div>
+          <div class="text-left">
+            <p class="text-xs font-bold text-slate-800">QR activo por <span id="txtSecondsLabel" class="text-cornflower-600 font-mono">15:00</span></p>
+            <p class="text-[10px] text-slate-400 font-mono">Token: <span id="txtTokenCode" class="font-bold text-cornflower-700">---</span></p>
+          </div>
+        </div>
+        
+        <div class="mt-2 text-[10px] bg-cream-50 border border-cream-200 px-3 py-1.5 rounded-xl font-mono text-slate-600">
+          <i class="fa-solid fa-location-dot text-cornflower-500 mr-1"></i>
+          GPS Salón: <span id="txtTeacherGpsCoords" class="font-bold">Cargando GPS...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUMNA DERECHA: TARJETAS DE CONTADORES Y TABLA -->
+    <div class="lg:col-span-7 space-y-6">
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div class="app-card p-4 border-l-4 border-l-olive-500">
+          <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Presentes</span>
+          <p id="cntPresentes" class="text-2xl font-display font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="app-card p-4 border-l-4 border-l-sangria-500">
+          <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Faltas</span>
+          <p id="cntFaltas" class="text-2xl font-display font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="app-card p-4 border-l-4 border-l-amber-500">
+          <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Alertas GPS</span>
+          <p id="cntAlertas" class="text-2xl font-display font-bold text-slate-900 mt-1">0</p>
+        </div>
+      </div>
+
+      <div class="app-card p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-cream-200">
+          <h3 class="font-display font-bold text-sm text-slate-900 flex items-center space-x-2">
+            <i class="fa-solid fa-users text-cornflower-500"></i>
+            <span>Alumnos en este Grupo (Sincronización en Vivo)</span>
+          </h3>
+          <input id="searchFilter" onkeyup="filterLiveList()" type="text" placeholder="Buscar alumno..." class="bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-cornflower-500 w-36 sm:w-48 transition">
+        </div>
+
+        <div class="overflow-x-auto max-h-[320px]">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider sticky top-0">
+              <tr>
+                <th class="p-3.5 rounded-l-xl text-center w-10">#</th>
+                <th class="p-3.5">Alumno</th>
+                <th class="p-3.5">ID / Matrícula</th>
+                <th class="p-3.5">Hora</th>
+                <th class="p-3.5">Estado</th>
+                <th class="p-3.5 text-right rounded-r-xl">Ajuste Manual</th>
+              </tr>
+            </thead>
+            <tbody id="tblAsistenciaBody" class="divide-y divide-cream-100">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
     <!-- VIEW: PROFESOR GESTION -->
     <div id="view-profesor-gestion" class="hidden space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

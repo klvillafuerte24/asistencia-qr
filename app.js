@@ -350,16 +350,18 @@ async function submitAlumnoLogin(e) {
 
 async function submitAlumnoRegister(e) {
   e.preventDefault();
-  const rawName = document.getElementById('inputRegNombre').value.trim();
+  const firstName = document.getElementById('inputRegNombre').value.trim();
+  const lastName = document.getElementById('inputRegApellido').value.trim();
   const baseMat = document.getElementById('inputRegMatricula').value.trim().toUpperCase();
   const email = document.getElementById('inputRegEmail').value.trim();
   const pass = document.getElementById('inputRegPass').value.trim();
 
-  if (!rawName || !baseMat || !pass) return showToast("Completa los campos obligatorios.", "warning");
+  const fullName = `${firstName} ${lastName}`.trim();
+
+  if (!firstName || !lastName || !baseMat || !pass) return showToast("Completa los campos obligatorios.", "warning");
 
   if (state.supabaseClient) {
     try {
-      // 1. Verificar si la matrícula ya existe y generar una única si hay duplicado
       let uniqueMatricula = baseMat;
       let counter = 1;
 
@@ -370,33 +372,26 @@ async function submitAlumnoRegister(e) {
           .eq('matricula', uniqueMatricula)
           .maybeSingle();
 
-        if (!existingMat) break; // La matrícula está libre
+        if (!existingMat) break;
         uniqueMatricula = `${baseMat}-${counter}`;
         counter++;
       }
 
       if (uniqueMatricula !== baseMat) {
-        showToast(`El ID ya existía. Se te asignó automáticamente: ${uniqueMatricula}`, "info");
+        showToast(`El ID ya existía. Se te asignó: ${uniqueMatricula}`, "info");
       }
 
-      // 2. Extraer nombre y apellido de forma básica
-      const nameParts = rawName.split(' ');
-      const firstName = nameParts[0] || rawName;
-      const lastName = nameParts.slice(1).join(' ') || '';
-
-      // 3. Crear usuario en Auth si es necesario
       const { data: authData } = await state.supabaseClient.auth.signUp({
         email: email || `${uniqueMatricula.toLowerCase()}@utec.edu.mx`,
         password: pass
       });
 
-      // 4. Insertar registro en la tabla 'alumnos'
       const { data, error } = await state.supabaseClient
         .from('alumnos')
         .insert([{
           user_id: authData?.user?.id || null,
           matricula: uniqueMatricula,
-          nombre_completo: rawName,
+          nombre_completo: fullName,
           nombre: firstName,
           apellido: lastName,
           email: email || `${uniqueMatricula.toLowerCase()}@utec.edu.mx`
@@ -552,6 +547,18 @@ function logout() {
   }
   localStorage.removeItem('asistencia_user');
   state.currentUser = null;
+
+  // Limpiar inputs de formularios al salir
+  const inputsToClear = [
+    'inputDocenteEmail', 'inputDocentePass',
+    'inputAlumnoMatricula', 'inputAlumnoPass',
+    'inputRegNombre', 'inputRegApellido', 'inputRegMatricula', 'inputRegEmail', 'inputRegPass'
+  ];
+  inputsToClear.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+
   document.getElementById('appHeader').classList.add('hidden');
   document.getElementById('view-login').classList.remove('hidden');
   hideAllViews();
@@ -1279,6 +1286,33 @@ function renderManagementView() {
       });
     }
   }
+
+  state.groups.forEach(g => {
+    const isSelected = g.id === state.selectedGroupId;
+    const card = document.createElement('div');
+    card.className = `p-4 rounded-2xl border cursor-pointer transition ${isSelected ? 'bg-cornflower-50 border-cornflower-500 shadow-md' : 'bg-white border-cream-200 hover:border-cornflower-300'}`;
+    card.onclick = () => {
+      state.selectedGroupId = g.id;
+      renderManagementView();
+    };
+
+    card.innerHTML = `
+      <div class="flex justify-between items-start">
+        <div class="flex-1">
+          <span class="text-xs font-mono font-bold text-cornflower-700 bg-cornflower-100 px-2.5 py-1 rounded-md uppercase border border-cornflower-200">${g.codigo}</span>
+          <h4 class="font-display font-bold text-sm text-slate-900 mt-2">${g.materia}</h4>
+          <p class="text-xs text-slate-500">${g.grupo} · ${g.alumnos.length} Alumnos inscritos</p>
+        </div>
+        <div class="flex items-center space-x-2">
+          ${isSelected ? '<i class="fa-solid fa-circle-check text-cornflower-500 text-lg"></i>' : ''}
+          <button onclick="event.stopPropagation(); deleteGroupFromSupabase('${g.id}', '${g.materia}')" class="text-sangria-400 hover:text-sangria-600 p-1.5 rounded-lg hover:bg-sangria-50 transition" title="Eliminar Materia">
+            <i class="fa-solid fa-trash-can text-xs"></i>
+          </button>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
 }
 
 
@@ -2161,4 +2195,36 @@ function sortStudentsAlphabetically(students) {
     const nameB = (b.apellido ? `${b.apellido} ${b.nombre}` : (b.nombre || b.nombre_completo || '')).trim().toLowerCase();
     return nameA.localeCompare(nameB, 'es', { sensitivity: 'base' });
   });
+}
+async function deleteGroupFromSupabase(groupId, groupName) {
+  if (!confirm(`¿Estás seguro de eliminar la materia "${groupName}"? Se borrarán sus inscripciones y sesiones registradas.`)) return;
+
+  if (state.supabaseClient) {
+    try {
+      // 1. Borrar asistencias e inscripciones del grupo
+      const { data: sessData } = await state.supabaseClient.from('sesiones').select('id').eq('grupo_id', groupId);
+      if (sessData && sessData.length > 0) {
+        const sessIds = sessData.map(s => s.id);
+        await state.supabaseClient.from('asistencias').delete().in('sesion_id', sessIds);
+      }
+      await state.supabaseClient.from('sesiones').delete().eq('grupo_id', groupId);
+      await state.supabaseClient.from('inscripciones').delete().eq('grupo_id', groupId);
+
+      // 2. Borrar la materia
+      const { error } = await state.supabaseClient.from('grupos').delete().eq('id', groupId);
+
+      if (error) {
+        showToast(`Error al eliminar materia: ${error.message}`, "error");
+      } else {
+        showToast(`Materia "${groupName}" eliminada correctamente.`, "success");
+        if (state.selectedGroupId === groupId) state.selectedGroupId = null;
+        if (state.reportGroupId === groupId) state.reportGroupId = null;
+        await loadGroupsData();
+        populateGroupSelectors();
+        renderManagementView();
+      }
+    } catch(e) {
+      console.error("Error eliminando materia:", e);
+    }
+  }
 }
