@@ -723,12 +723,12 @@ async function generateNewToken() {
   const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
   state.sessionToken = `QR-${rand}`;
   
-  // Usamos el origen limpio de la app
-  const baseUrl = window.location.origin + window.location.pathname;
+// Usamos únicamente el dominio público de producción
+  const baseUrl = "https://asistencia-qr-jj.vercel.app";
   const qrParams = new URLSearchParams({
     grupo: state.selectedGroupId,
     token: state.sessionToken,
-    action: 'scan' // Marca explícita de escaneo
+    action: 'scan'
   });
 
   if (Number.isFinite(Number(state.schoolLocation.lat)) && Number.isFinite(Number(state.schoolLocation.lng))) {
