@@ -259,28 +259,46 @@ async function submitDocenteLogin(e) {
 
   if (!email || !pass) return showToast("Por favor ingresa tu correo y contraseña.", "warning");
 
-  if (state.supabaseClient) {
+if (state.supabaseClient) {
     try {
-      const { data } = await state.supabaseClient
+      // 1. Buscamos al profesor por su correo
+      const { data, error } = await state.supabaseClient
         .from('profesores')
         .select('*')
         .ilike('email', email)
         .maybeSingle();
 
-      if (data) {
-        state.currentUser = { id: data.id, name: data.nombre, email: data.email, role: 'profesor' };
-      } else {
-        const { data: newProf } = await state.supabaseClient
-          .from('profesores')
-          .insert([{ nombre: email.split('@')[0], email: email }])
-          .select()
-          .single();
-
-        if (newProf) {
-          state.currentUser = { id: newProf.id, name: newProf.nombre, email: newProf.email, role: 'profesor' };
-        }
+      if (error) {
+        console.error("Error consultando profesor:", error);
       }
-    } catch(err) { console.error("Error autenticando docente:", err); }
+
+      if (data) {
+        state.currentUser = { 
+          id: data.id, 
+          name: data.nombre, 
+          email: data.email || email, 
+          role: 'profesor' 
+        };
+      } else {
+        // 2. Si no existe en la tabla pública, asignamos los datos del login actual
+        const userAuth = (await state.supabaseClient.auth.getUser()).data?.user;
+        
+        state.currentUser = { 
+          id: userAuth?.id || 'docente_temp', 
+          name: email.split('@')[0], 
+          email: email, 
+          role: 'profesor' 
+        };
+      }
+    } catch(err) { 
+      console.error("Error autenticando docente:", err); 
+    }
+  }
+
+  // 3. Validamos que currentUser exista antes de continuar
+  if (!state.currentUser) {
+    showToast("No se pudo obtener la información del profesor", "error");
+    return;
   }
 
   await loadGroupsData();
