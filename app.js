@@ -1315,7 +1315,10 @@ function openJoinGroupModal() { document.getElementById('modalJoinGroup').classL
 function closeJoinGroupModal() { document.getElementById('modalJoinGroup').classList.add('hidden'); }
 
 async function submitJoinGroup() {
-  const code = document.getElementById('inputJoinCode').value.trim().toUpperCase();
+  const inputElem = document.getElementById('inputJoinCode');
+  const rawCode = inputElem ? inputElem.value : '';
+  const code = rawCode.trim().toUpperCase();
+  
   if (!code) return showToast("Ingresa el código de la materia.", "warning");
 
   const student = state.currentUser;
@@ -1323,19 +1326,24 @@ async function submitJoinGroup() {
 
   if (state.supabaseClient) {
     try {
-      // 1. Buscamos el grupo directamente en la tabla de Supabase por su código (periodo) o por su ID
-      let { data: targetGroup, error: groupErr } = await state.supabaseClient
+      // Consultamos únicamente la columna 'periodo' (que almacena el código de la materia)
+      const { data: targetGroup, error: groupErr } = await state.supabaseClient
         .from('grupos')
         .select('*')
-        .or(`periodo.ilike.${code},id.eq.${code}`)
+        .ilike('periodo', code)
         .maybeSingle();
+
+      if (groupErr) {
+        console.error("Error al buscar grupo:", groupErr);
+        return showToast(`Error al consultar base de datos: ${groupErr.message}`, "error");
+      }
 
       if (!targetGroup) {
         return showToast("El código de materia no existe.", "error");
       }
 
-      // 2. Verificamos si el alumno ya está inscrito en ese grupo
-      const { data: existing } = await state.supabaseClient
+      // Verificamos si el alumno ya está inscrito
+      const { data: existing, error: existErr } = await state.supabaseClient
         .from('inscripciones')
         .select('*')
         .eq('grupo_id', targetGroup.id)
@@ -1348,7 +1356,7 @@ async function submitJoinGroup() {
         return;
       }
 
-      // 3. Insertamos la nueva inscripción
+      // Insertamos la nueva inscripción
       const { error: enrollErr } = await state.supabaseClient
         .from('inscripciones')
         .insert([{
@@ -1362,7 +1370,7 @@ async function submitJoinGroup() {
         showToast(`¡Te has inscrito a ${targetGroup.nombre_materia}!`, "success");
       }
     } catch(e) { 
-      console.error("Error inscripcion:", e); 
+      console.error("Error en proceso de inscripción:", e); 
       return showToast("Ocurrió un error al procesar la inscripción.", "error");
     }
   }
