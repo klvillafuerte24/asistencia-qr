@@ -2254,6 +2254,8 @@ function openQrScannerModal() {
   });
 }
 
+
+}
 function closeQrScannerModal() {
   if (html5QrScanner) {
     html5QrScanner.stop().then(() => {
@@ -2264,5 +2266,4 @@ function closeQrScannerModal() {
   } else {
     document.getElementById('modalQrScanner').classList.add('hidden');
   }
-}
 }
