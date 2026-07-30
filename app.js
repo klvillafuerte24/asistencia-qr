@@ -239,9 +239,11 @@ function finalizeLogin(saveToStorage = false) {
 
   const viewLogin = document.getElementById('view-login');
   const appHeader = document.getElementById('appHeader');
+  const appMain = document.getElementById('appMain'); // <-- Asegurarnos de mostrar el contenedor principal si existe
 
   if (viewLogin) viewLogin.classList.add('hidden');
   if (appHeader) appHeader.classList.remove('hidden');
+  if (appMain) appMain.classList.remove('hidden'); // <-- Remueve hidden del main
 
   const nameDisplay = state.currentUser.name || state.currentUser.email || state.currentUser.matricula || 'Usuario';
   const txtProfile = document.getElementById('txtProfileName');
