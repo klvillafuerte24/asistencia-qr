@@ -1248,9 +1248,10 @@ function renderManagementView() {
     document.getElementById('lblSelectedGroupName').innerText = `${selected.materia} · ${selected.grupo}`;
 
     const rosterTbody = document.getElementById('tblRosterBody');
+    if (!rosterTbody) return;
     rosterTbody.innerHTML = '';
 
-   if (selected.alumnos.length === 0) {
+    if (selected.alumnos.length === 0) {
       rosterTbody.innerHTML = `
         <tr>
           <td colspan="5" class="p-4 text-center text-slate-400 font-medium">Aún no hay alumnos. Comparte el código <b>${selected.codigo}</b> o presiona "Inscribir Alumno Existente".</td>
@@ -1278,6 +1279,7 @@ function renderManagementView() {
         rosterTbody.appendChild(tr);
       });
     }
+  }
 }
 
 
