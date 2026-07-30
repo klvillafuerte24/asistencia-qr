@@ -2032,7 +2032,6 @@ let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 w-10 tex
     }
   }
 }
-
 async function deleteGroupFromSupabase(groupId, groupName) {
   if (!confirm(`¿Estás seguro de eliminar la materia "${groupName}"? Se borrarán sus inscripciones y sesiones registradas.`)) return;
 
@@ -2064,7 +2063,7 @@ async function deleteGroupFromSupabase(groupId, groupName) {
       console.error("Error eliminando materia:", e);
     }
   }
-}
+} // <--- LLAVE CERRADA CORRECTAMENTE
 
 // LÓGICA DEL ESCÁNER QR CON CÁMARA PARA ALUMNOS
 let html5QrScanner = null;
