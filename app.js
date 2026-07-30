@@ -1230,19 +1230,25 @@ function renderManagementView() {
   state.groups.forEach(g => {
     const isSelected = g.id === state.selectedGroupId;
     const card = document.createElement('div');
+    card.className = `p-4 rounded-2xl border cursor-pointer transition ${isSelected ? 'bg-cornflower-50 border-cornflower-500 shadow-md' : 'bg-white border-cream-200 hover:border-cornflower-300'}`;
     card.onclick = () => {
       state.selectedGroupId = g.id;
       renderManagementView();
     };
-    card.className = `p-4 rounded-2xl border cursor-pointer transition ${isSelected ? 'bg-cornflower-50 border-cornflower-500 shadow-md' : 'bg-white border-cream-200 hover:border-cornflower-300'}`;
+
     card.innerHTML = `
       <div class="flex justify-between items-start">
-        <div>
+        <div class="flex-1">
           <span class="text-xs font-mono font-bold text-cornflower-700 bg-cornflower-100 px-2.5 py-1 rounded-md uppercase border border-cornflower-200">${g.codigo}</span>
           <h4 class="font-display font-bold text-sm text-slate-900 mt-2">${g.materia}</h4>
           <p class="text-xs text-slate-500">${g.grupo} · ${g.alumnos.length} Alumnos inscritos</p>
         </div>
-        ${isSelected ? '<i class="fa-solid fa-circle-check text-cornflower-500 text-lg"></i>' : ''}
+        <div class="flex items-center space-x-2">
+          ${isSelected ? '<i class="fa-solid fa-circle-check text-cornflower-500 text-lg"></i>' : ''}
+          <button onclick="event.stopPropagation(); deleteGroupFromSupabase('${g.id}', '${g.materia}')" class="text-sangria-400 hover:text-sangria-600 p-1.5 rounded-lg hover:bg-sangria-50 transition" title="Eliminar Materia">
+            <i class="fa-solid fa-trash-can text-xs"></i>
+          </button>
+        </div>
       </div>
     `;
     container.appendChild(card);
@@ -1286,33 +1292,6 @@ function renderManagementView() {
       });
     }
   }
-
-  state.groups.forEach(g => {
-    const isSelected = g.id === state.selectedGroupId;
-    const card = document.createElement('div');
-    card.className = `p-4 rounded-2xl border cursor-pointer transition ${isSelected ? 'bg-cornflower-50 border-cornflower-500 shadow-md' : 'bg-white border-cream-200 hover:border-cornflower-300'}`;
-    card.onclick = () => {
-      state.selectedGroupId = g.id;
-      renderManagementView();
-    };
-
-    card.innerHTML = `
-      <div class="flex justify-between items-start">
-        <div class="flex-1">
-          <span class="text-xs font-mono font-bold text-cornflower-700 bg-cornflower-100 px-2.5 py-1 rounded-md uppercase border border-cornflower-200">${g.codigo}</span>
-          <h4 class="font-display font-bold text-sm text-slate-900 mt-2">${g.materia}</h4>
-          <p class="text-xs text-slate-500">${g.grupo} · ${g.alumnos.length} Alumnos inscritos</p>
-        </div>
-        <div class="flex items-center space-x-2">
-          ${isSelected ? '<i class="fa-solid fa-circle-check text-cornflower-500 text-lg"></i>' : ''}
-          <button onclick="event.stopPropagation(); deleteGroupFromSupabase('${g.id}', '${g.materia}')" class="text-sangria-400 hover:text-sangria-600 p-1.5 rounded-lg hover:bg-sangria-50 transition" title="Eliminar Materia">
-            <i class="fa-solid fa-trash-can text-xs"></i>
-          </button>
-        </div>
-      </div>
-    `;
-    container.appendChild(card);
-  });
 }
 
 
@@ -1433,6 +1412,7 @@ async function enrollSelectedStudentDirectly() {
   await loadGroupsData();
   renderManagementView();
 }
+
 
 function openModalResetPass(studentId, studentName) {
   state.resetStudentTargetId = studentId;
@@ -2227,4 +2207,62 @@ async function deleteGroupFromSupabase(groupId, groupName) {
       console.error("Error eliminando materia:", e);
     }
   }
+
+  let html5QrScanner = null;
+
+function openQrScannerModal() {
+  document.getElementById('modalQrScanner').classList.remove('hidden');
+
+  // Inicializar escáner
+  if (!html5QrScanner) {
+    html5QrScanner = new Html5Qrcode("qrReaderContainer");
+  }
+
+  html5QrScanner.start(
+    { facingMode: "environment" }, // Usar cámara trasera
+    {
+      fps: 10,
+      qrbox: { width: 220, height: 220 }
+    },
+    (decodedText) => {
+      // Éxito al leer QR
+      closeQrScannerModal();
+      try {
+        const url = new URL(decodedText);
+        const token = url.searchParams.get('token');
+        const grupo = url.searchParams.get('grupo');
+
+        if (token && grupo) {
+          state.selectedGroupId = grupo;
+          state.sessionToken = token;
+          showToast("Código QR leído con éxito. Procesa tu asistencia.", "success");
+          renderStudentPortal();
+        } else {
+          showToast("El código QR escaneado no pertenece a una clase válida.", "warning");
+        }
+      } catch (e) {
+        showToast("Código QR no válido.", "error");
+      }
+    },
+    (errorMessage) => {
+      // Error continuo durante el escaneo (se puede ignorar)
+    }
+  ).catch(err => {
+    console.error("Error iniciando cámara:", err);
+    showToast("No se pudo acceder a la cámara. Revisa los permisos de tu dispositivo.", "error");
+    closeQrScannerModal();
+  });
+}
+
+function closeQrScannerModal() {
+  if (html5QrScanner) {
+    html5QrScanner.stop().then(() => {
+      document.getElementById('modalQrScanner').classList.add('hidden');
+    }).catch(() => {
+      document.getElementById('modalQrScanner').classList.add('hidden');
+    });
+  } else {
+    document.getElementById('modalQrScanner').classList.add('hidden');
+  }
+}
 }

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es" class="h-full bg-[#FAF7F2] text-slate-800">
 <head>
+  
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AsistenciaQR · Sistema Profesional de Control de Asistencia</title>
@@ -37,6 +38,9 @@
       }
     }
   </script>
+
+  <!-- HTML5-QRCode Scanner Library -->
+  <script src="https://unpkg.com/html5-qrcode"></script>
 
   <!-- Fuentes & Iconos Externa -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -463,8 +467,7 @@
           <div id="studentEnrolledGroupsList" class="space-y-2">
           </div>
         </div>
-
-        <div id="studentActionBox" class="bg-cream-50 rounded-2xl p-5 border border-cream-200 text-center space-y-4">
+<div id="studentActionBox" class="bg-cream-50 rounded-2xl p-5 border border-cream-200 text-center space-y-4">
           <div class="w-16 h-16 mx-auto rounded-2xl bg-cornflower-100 text-cornflower-600 flex items-center justify-center text-2xl shadow-inner">
             <i class="fa-solid fa-qrcode"></i>
           </div>
@@ -473,6 +476,20 @@
             <span class="px-3 py-1 bg-olive-100 text-olive-600 border border-olive-200 rounded-full text-[10px] font-bold uppercase">Pase de Lista Activo</span>
             <h3 id="txtActiveClassName" class="font-display font-bold text-sm text-slate-900 mt-2">Materia Activa</h3>
             <p id="txtActiveClassGroup" class="text-xs text-slate-500">Grupo Activo</p>
+          </div>
+
+          <!-- BOTÓN PARA ABRIR LA CÁMARA Y ESCANEAR -->
+          <div class="pt-2">
+            <button type="button" onclick="openQrScannerModal()" class="w-full py-3 bg-cornflower-600 hover:bg-cornflower-700 text-white font-bold rounded-2xl text-xs transition shadow-md flex items-center justify-center space-x-2">
+              <i class="fa-solid fa-camera text-sm"></i>
+              <span>Escanear Código QR con Cámara</span>
+            </button>
+          </div>
+
+          <div class="relative flex py-1 items-center">
+            <div class="flex-grow border-t border-cream-300"></div>
+            <span class="flex-shrink mx-3 text-[10px] font-bold text-slate-400 uppercase">o escribe el código manual</span>
+            <div class="flex-grow border-t border-cream-300"></div>
           </div>
 
           <div class="p-3.5 bg-white rounded-xl border border-cream-200 text-left space-y-2 text-xs">
@@ -783,6 +800,28 @@
 
       <button onclick="closeSummaryModal()" class="w-full py-3.5 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition shadow-pill">
         Aceptar y Continuar
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL CAMARA ESCANER QR -->
+  <div id="modalQrScanner" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-cream-200 text-center">
+      <div class="flex justify-between items-center pb-2 border-b border-cream-200">
+        <h3 class="font-display font-bold text-sm text-slate-900 flex items-center space-x-2">
+          <i class="fa-solid fa-camera text-cornflower-500"></i>
+          <span>Escanear QR de Clase</span>
+        </h3>
+        <button onclick="closeQrScannerModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <p class="text-xs text-slate-500">Apunta con tu cámara al código QR proyectado por el profesor.</p>
+
+      <div id="qrReaderContainer" class="w-full overflow-hidden rounded-2xl bg-black min-h-[250px] relative flex items-center justify-center">
+      </div>
+
+      <button onclick="closeQrScannerModal()" class="w-full py-3 bg-cream-100 text-slate-700 font-bold rounded-2xl text-xs">
+        Cancelar y Volver
       </button>
     </div>
   </div>
