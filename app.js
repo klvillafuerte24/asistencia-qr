@@ -2033,149 +2033,6 @@ let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 w-10 tex
   }
 }
 
-async function deleteSessionFromSupabase(sessionId) {
-  if (!state.supabaseClient || !sessionId) return;
-
-  try {
-    await state.supabaseClient.from('asistencias').delete().eq('sesion_id', sessionId);
-    const { error } = await state.supabaseClient.from('sesiones').delete().eq('id', sessionId);
-
-    if (error) {
-      showToast(`Error al borrar sesión: ${error.message}`, "error");
-    } else {
-      showToast("Sesión eliminada de Supabase.", "success");
-      if (state.sessionId === sessionId) {
-        state.sessionActive = false;
-        state.sessionId = null;
-      }
-      await renderReports();
-    }
-  } catch(e) { console.error("Error eliminando sesión:", e); }
-}
-
-async function exportCSVMatrix() {
-  const grp = state.groups.find(g => g.id === state.reportGroupId);
-  if (!grp) return showToast("Selecciona un grupo para exportar.", "warning");
-
-  let dbSessions = [];
-  let dbAttendances = [];
-
-  if (state.supabaseClient) {
-    const { data: sData } = await state.supabaseClient
-      .from('sesiones')
-      .select('*')
-      .eq('grupo_id', grp.id)
-      .order('fecha', { ascending: true });
-
-    const { data: aData } = await state.supabaseClient.from('asistencias').select('*');
-    dbSessions = sData || [];
-    dbAttendances = aData || [];
-  }
-
-  let csv = "Alumno,Matricula";
-  dbSessions.forEach(s => {
-    const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' });
-    csv += `,${dtStr}`;
-  });
-  csv += ",% Asistencia Global\n";
-
-  const totalSessions = dbSessions.length;
-
-  grp.alumnos.forEach(st => {
-    csv += `"${st.nombre}",${st.matricula}`;
-    let attCount = 0;
-
-    dbSessions.forEach(s => {
-      const hasAtt = dbAttendances.some(a => a.sesion_id === s.id && a.alumno_id === st.id && a.estado === 'presente');
-      if (hasAtt) attCount++;
-      csv += `,${hasAtt ? 'PRESENTE' : 'FALTA'}`;
-    });
-
-    const pct = totalSessions > 0 ? Math.round((attCount / totalSessions) * 100) : 100;
-    csv += `,${pct}%\n`;
-  });
-
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `Matriz_Asistencia_${grp.materia}_${new Date().toISOString().slice(0,10)}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  showToast(`Matriz exportada (${grp.materia}).`, "success");
-}
-
-function toggleGpsModal(show) { document.getElementById('gpsConfigModal').classList.toggle('hidden', !show); }
-
-async function detectCurrentLocationForTeacher() {
-  if (!("geolocation" in navigator)) {
-    return showToast("Este navegador no permite obtener la ubicación.", "error");
-  }
-
-  showToast("Midiendo ubicación del profesor… espera unos segundos.", "info");
-  try {
-    const samples = [];
-    for (let i = 0; i < 4; i++) {
-      try {
-        const pos = await getSingleGpsSample(i === 0 ? 15000 : 9000);
-        samples.push(pos);
-      } catch (e) {
-        if (i === 0) throw e;
-      }
-      if (i < 3) await new Promise(resolve => setTimeout(resolve, 700));
-    }
-
-    if (!samples.length) throw new Error('Sin lecturas GPS');
-    const best = samples.reduce((a, b) => b.coords.accuracy < a.coords.accuracy ? b : a);
-    const accuracyM = Math.max(0, Number(best.coords.accuracy) || 0);
-
-    document.getElementById('cfgLat').value = best.coords.latitude;
-    document.getElementById('cfgLng').value = best.coords.longitude;
-    state.schoolLocation.accuracyM = accuracyM;
-
-    if (accuracyM > 100) {
-      showToast(`Ubicación capturada, pero con precisión baja (±${Math.round(accuracyM)} m). Conviene configurarla desde un celular.`, "warning");
-    } else {
-      showToast(`Ubicación capturada con precisión aproximada de ±${Math.round(accuracyM)} m.`, "success");
-    }
-  } catch (error) {
-    showToast(getGeolocationErrorMessage(error), "error");
-  }
-}
-
-function saveSchoolGpsSettings() {
-  const lat = parseFloat(document.getElementById('cfgLat').value);
-  const lng = parseFloat(document.getElementById('cfgLng').value);
-  const rad = parseInt(document.getElementById('cfgRadio').value) || 150;
-
-  if (isNaN(lat) || isNaN(lng)) return showToast("Ingresa coordenadas válidas.", "warning");
-
-  state.schoolLocation = {
-    lat: lat,
-    lng: lng,
-    radiusM: rad,
-    accuracyM: Number.isFinite(Number(state.schoolLocation.accuracyM)) ? Number(state.schoolLocation.accuracyM) : null
-  };
-  localStorage.setItem('school_gps', JSON.stringify(state.schoolLocation));
-  updateGpsUIInformation();
-
-  showToast(`Ubicación guardada (${lat.toFixed(4)}, ${lng.toFixed(4)} - Radio: ${rad}m).`, "success");
-  toggleGpsModal(false);
-  
-  if (state.sessionActive) {
-    generateNewToken();
-  }
-}
-
-function sortStudentsAlphabetically(students) {
-  if (!Array.isArray(students)) return [];
-  return [...students].sort((a, b) => {
-    // Si existe apellido explícito lo usamos, de lo contrario usamos nombre completo
-    const nameA = (a.apellido ? `${a.apellido} ${a.nombre}` : (a.nombre || a.nombre_completo || '')).trim().toLowerCase();
-    const nameB = (b.apellido ? `${b.apellido} ${b.nombre}` : (b.nombre || b.nombre_completo || '')).trim().toLowerCase();
-    return nameA.localeCompare(nameB, 'es', { sensitivity: 'base' });
-  });
-}
 async function deleteGroupFromSupabase(groupId, groupName) {
   if (!confirm(`¿Estás seguro de eliminar la materia "${groupName}"? Se borrarán sus inscripciones y sesiones registradas.`)) return;
 
@@ -2207,25 +2064,25 @@ async function deleteGroupFromSupabase(groupId, groupName) {
       console.error("Error eliminando materia:", e);
     }
   }
+}
 
-  let html5QrScanner = null;
+// LÓGICA DEL ESCÁNER QR CON CÁMARA PARA ALUMNOS
+let html5QrScanner = null;
 
 function openQrScannerModal() {
   document.getElementById('modalQrScanner').classList.remove('hidden');
 
-  // Inicializar escáner
   if (!html5QrScanner) {
     html5QrScanner = new Html5Qrcode("qrReaderContainer");
   }
 
   html5QrScanner.start(
-    { facingMode: "environment" }, // Usar cámara trasera
+    { facingMode: "environment" },
     {
       fps: 10,
       qrbox: { width: 220, height: 220 }
     },
     (decodedText) => {
-      // Éxito al leer QR
       closeQrScannerModal();
       try {
         const url = new URL(decodedText);
@@ -2245,7 +2102,7 @@ function openQrScannerModal() {
       }
     },
     (errorMessage) => {
-      // Error continuo durante el escaneo (se puede ignorar)
+      // Búsqueda continua de frames
     }
   ).catch(err => {
     console.error("Error iniciando cámara:", err);
@@ -2254,8 +2111,6 @@ function openQrScannerModal() {
   });
 }
 
-
-}
 function closeQrScannerModal() {
   if (html5QrScanner) {
     html5QrScanner.stop().then(() => {
