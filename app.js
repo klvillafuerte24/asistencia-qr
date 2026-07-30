@@ -239,11 +239,11 @@ function finalizeLogin(saveToStorage = false) {
 
   const viewLogin = document.getElementById('view-login');
   const appHeader = document.getElementById('appHeader');
-  const appMain = document.getElementById('appMain'); // <-- Asegurarnos de mostrar el contenedor principal si existe
+  const appMain = document.getElementById('appMain');
 
   if (viewLogin) viewLogin.classList.add('hidden');
   if (appHeader) appHeader.classList.remove('hidden');
-  if (appMain) appMain.classList.remove('hidden'); // <-- Remueve hidden del main
+  if (appMain) appMain.classList.remove('hidden');
 
   const nameDisplay = state.currentUser.name || state.currentUser.email || state.currentUser.matricula || 'Usuario';
   const txtProfile = document.getElementById('txtProfileName');
@@ -463,6 +463,7 @@ async function closeExpiredActiveSessions() {
 }
 
 async function loadGroupsData() {
+  state.groups = [];
   if (state.supabaseClient) {
     try {
       let groupsQuery = state.supabaseClient.from('grupos').select('*');
@@ -541,6 +542,7 @@ async function loadGroupsData() {
     } catch(e) { console.error("Error cargando Supabase:", e); }
   }
 
+  if (!state.groups) state.groups = [];
   if (!state.selectedGroupId && state.groups.length > 0) {
     state.selectedGroupId = state.groups[0].id;
   }
@@ -564,6 +566,7 @@ function logout() {
   });
 
   document.getElementById('appHeader')?.classList.add('hidden');
+  document.getElementById('appMain')?.classList.add('hidden');
   document.getElementById('view-login')?.classList.remove('hidden');
   hideAllViews();
   showToast("Sesión cerrada.", "info");
@@ -640,6 +643,13 @@ function populateGroupSelectors() {
   const sel = document.getElementById('selectMateria');
   if (!sel) return;
   sel.innerHTML = '';
+  if (!state.groups || state.groups.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = "";
+    opt.innerText = "Sin materias registradas";
+    sel.appendChild(opt);
+    return;
+  }
   state.groups.forEach(g => {
     const opt = document.createElement('option');
     opt.value = g.id;
@@ -647,7 +657,7 @@ function populateGroupSelectors() {
     sel.appendChild(opt);
   });
   if (state.groups.length > 0) {
-    sel.value = state.selectedGroupId;
+    sel.value = state.selectedGroupId || state.groups[0].id;
     updateHeroGroupCodeDisplay();
   }
 }
@@ -659,7 +669,7 @@ function populateReportGroupSelector() {
   if (!container) return;
   container.innerHTML = '';
 
-  if (state.groups.length === 0) {
+  if (!state.groups || state.groups.length === 0) {
     container.innerHTML = `<div class="p-4 bg-white rounded-2xl border border-cream-200 text-xs text-slate-500 col-span-full">No tienes materias registradas aún.</div>`;
     return;
   }
@@ -686,7 +696,7 @@ function populateReportGroupSelector() {
         </div>
         <div>
           <h4 class="font-display font-bold text-sm text-slate-900">${g.materia}</h4>
-          <p class="text-xs text-slate-500">${g.grupo} · ${g.alumnos.length} Alumnos</p>
+          <p class="text-xs text-slate-500">${g.grupo} · ${(g.alumnos || []).length} Alumnos</p>
         </div>
       </div>
       <div class="text-right">
@@ -709,7 +719,7 @@ async function renderReports() {
 
   if (detailSection) detailSection.classList.remove('hidden');
 
-  const grp = state.groups.find(g => g.id === state.reportGroupId);
+  const grp = (state.groups || []).find(g => g.id === state.reportGroupId);
   if (!grp) return;
 
   const lblMateria = document.getElementById('lblSelectedReportMateria');
@@ -734,7 +744,7 @@ async function renderReports() {
 
   const totalSessions = dbSessions.length;
 
-  if (grp.alumnos.length === 0) {
+  if (!grp.alumnos || grp.alumnos.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
   } else {
     const sortedReportAlumnos = sortStudentsAlphabetically(grp.alumnos);
@@ -780,7 +790,7 @@ async function renderReports() {
     headerRow += `<th class="p-3.5 text-center rounded-r-xl">%</th></tr>`;
     mHeader.innerHTML = headerRow;
 
-    if (grp.alumnos.length === 0) {
+    if (!grp.alumnos || grp.alumnos.length === 0) {
       mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 4}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
     } else {
       const sortedMatrixAlumnos = sortStudentsAlphabetically(grp.alumnos);
@@ -828,7 +838,7 @@ async function renderReports() {
 }
 
 function updateHeroGroupCodeDisplay() {
-  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
   const codeDisplay = document.getElementById('heroGroupCodeDisplay');
   if (codeDisplay && grp) {
     codeDisplay.innerText = grp.codigo;
@@ -1019,7 +1029,7 @@ async function fetchLiveAttendancesFromSupabase() {
       .eq('sesion_id', state.sessionId);
 
     const { data: dbAlumnos } = await state.supabaseClient.from('alumnos').select('*');
-    const grp = state.groups.find(g => g.id === state.selectedGroupId);
+    const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
     if (!grp) return;
 
     if (dbAsist) {
@@ -1086,9 +1096,9 @@ async function stopClassSession() {
   state.sessionToken = null;
   state.secondsLeft = 0;
 
-  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
   let cPres = 0, cFalt = 0;
-  if (grp) {
+  if (grp && grp.alumnos) {
     grp.alumnos.forEach(st => {
       if (st.estado === 'presente') cPres++;
       else cFalt++;
@@ -1121,8 +1131,8 @@ function switchClassGroup() {
   const sel = document.getElementById('selectMateria');
   if (sel) state.selectedGroupId = sel.value;
   updateHeroGroupCodeDisplay();
-  const grp = state.groups.find(g => g.id === state.selectedGroupId);
-  if (grp) {
+  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
+  if (grp && grp.alumnos) {
     grp.alumnos.forEach(st => {
       st.estado = 'falta';
       st.hora = '--:--';
@@ -1137,44 +1147,51 @@ function renderLiveList() {
   const tbody = document.getElementById('tblAsistenciaBody');
   if (!tbody) return;
   tbody.innerHTML = '';
-  const grp = state.groups.find(g => g.id === state.selectedGroupId);
-  if (!grp) return;
+  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
+  
+  if (!grp) {
+    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">Selecciona o crea una materia para ver el pase de lista.</td></tr>`;
+    return;
+  }
 
   let cPresente = 0, cFalta = 0, cAlertas = 0;
+  const sortedAlumnos = sortStudentsAlphabetically(grp.alumnos || []);
 
-  const sortedAlumnos = sortStudentsAlphabetically(grp.alumnos);
+  if (sortedAlumnos.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">Esta materia aún no tiene alumnos inscritos.</td></tr>`;
+  } else {
+    sortedAlumnos.forEach((st, idx) => {
+      if (st.estado === 'presente') cPresente++;
+      if (st.estado === 'falta') cFalta++;
+      if (st.sospechoso) cAlertas++;
 
-  sortedAlumnos.forEach((st, idx) => {
-    if (st.estado === 'presente') cPresente++;
-    if (st.estado === 'falta') cFalta++;
-    if (st.sospechoso) cAlertas++;
+      let badgeStyle = "bg-sangria-100 text-sangria-600 border-sangria-200";
+      if (st.estado === 'presente') badgeStyle = "bg-olive-100 text-olive-600 border-olive-200";
 
-    let badgeStyle = "bg-sangria-100 text-sangria-600 border-sangria-200";
-    if (st.estado === 'presente') badgeStyle = "bg-olive-100 text-olive-600 border-olive-200";
-
-    const tr = document.createElement('tr');
-    tr.className = "hover:bg-cream-50 transition";
-    tr.innerHTML = `
-      <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
-      <td class="p-3.5 font-semibold text-slate-900">
-        ${st.nombre}
-        ${st.sospechoso ? '<i class="fa-solid fa-triangle-exclamation text-amber-500 ml-1" title="Alerta GPS"></i>' : ''}
-      </td>
-      <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
-      <td class="p-3.5 font-mono text-slate-700">${st.hora}</td>
-      <td class="p-3.5">
-        <span class="px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase ${badgeStyle}">
-          ${st.estado}
-        </span>
-      </td>
-      <td class="p-3.5 text-right">
-        <button onclick="manualSetAttendance('${st.id}', '${st.estado === 'presente' ? 'falta' : 'presente'}')" class="px-3 py-1 bg-cornflower-50 hover:bg-cornflower-100 text-cornflower-700 border border-cornflower-200 rounded-lg text-[10px] font-bold transition">
-          <i class="fa-solid fa-repeat mr-1"></i> ${st.estado === 'presente' ? 'Marcar Falta' : 'Marcar Presente'}
-        </button>
-      </td>
-    `;
-    tbody.appendChild(tr);
-  });
+      const tr = document.createElement('tr');
+      tr.className = "hover:bg-cream-50 transition";
+      tr.innerHTML = `
+        <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
+        <td class="p-3.5 font-semibold text-slate-900">
+          ${st.nombre}
+          ${st.sospechoso ? '<i class="fa-solid fa-triangle-exclamation text-amber-500 ml-1" title="Alerta GPS"></i>' : ''}
+        </td>
+        <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
+        <td class="p-3.5 font-mono text-slate-700">${st.hora}</td>
+        <td class="p-3.5">
+          <span class="px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase ${badgeStyle}">
+            ${st.estado}
+          </span>
+        </td>
+        <td class="p-3.5 text-right">
+          <button onclick="manualSetAttendance('${st.id}', '${st.estado === 'presente' ? 'falta' : 'presente'}')" class="px-3 py-1 bg-cornflower-50 hover:bg-cornflower-100 text-cornflower-700 border border-cornflower-200 rounded-lg text-[10px] font-bold transition">
+            <i class="fa-solid fa-repeat mr-1"></i> ${st.estado === 'presente' ? 'Marcar Falta' : 'Marcar Presente'}
+          </button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
 
   const heroCnt = document.getElementById('heroRegisteredCount');
   const cntPres = document.getElementById('cntPresentes');
@@ -1188,8 +1205,8 @@ function renderLiveList() {
 }
 
 async function manualSetAttendance(studentId, newStatus) {
-  const grp = state.groups.find(g => g.id === state.selectedGroupId);
-  if (!grp) return;
+  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
+  if (!grp || !grp.alumnos) return;
 
   const student = grp.alumnos.find(a => a.id === studentId);
   if (!student) return;
@@ -1232,7 +1249,7 @@ function renderManagementView() {
   if (!container) return;
   container.innerHTML = '';
 
-  if (state.groups.length === 0) {
+  if (!state.groups || state.groups.length === 0) {
     container.innerHTML = `<div class="p-4 bg-white rounded-2xl border border-cream-200 text-xs text-slate-500">No hay materias creadas. Haz clic en "Crear Nueva Materia".</div>`;
     return;
   }
@@ -1251,7 +1268,7 @@ function renderManagementView() {
         <div class="flex-1">
           <span class="text-xs font-mono font-bold text-cornflower-700 bg-cornflower-100 px-2.5 py-1 rounded-md uppercase border border-cornflower-200">${g.codigo}</span>
           <h4 class="font-display font-bold text-sm text-slate-900 mt-2">${g.materia}</h4>
-          <p class="text-xs text-slate-500">${g.grupo} · ${g.alumnos.length} Alumnos inscritos</p>
+          <p class="text-xs text-slate-500">${g.grupo} · ${(g.alumnos || []).length} Alumnos inscritos</p>
         </div>
         <div class="flex items-center space-x-2">
           ${isSelected ? '<i class="fa-solid fa-circle-check text-cornflower-500 text-lg"></i>' : ''}
@@ -1264,7 +1281,7 @@ function renderManagementView() {
     container.appendChild(card);
   });
 
-  const selected = state.groups.find(g => g.id === state.selectedGroupId);
+  const selected = (state.groups || []).find(g => g.id === state.selectedGroupId);
   if (selected) {
     const lblCode = document.getElementById('lblSelectedGroupCode');
     const lblName = document.getElementById('lblSelectedGroupName');
@@ -1275,7 +1292,7 @@ function renderManagementView() {
     if (!rosterTbody) return;
     rosterTbody.innerHTML = '';
 
-    if (selected.alumnos.length === 0) {
+    if (!selected.alumnos || selected.alumnos.length === 0) {
       rosterTbody.innerHTML = `
         <tr>
           <td colspan="5" class="p-4 text-center text-slate-400 font-medium">Aún no hay alumnos. Comparte el código <b>${selected.codigo}</b> o presiona "Inscribir Alumno Existente".</td>
@@ -1352,10 +1369,10 @@ function openModalAddRegisteredStudent() {
   if (searchInput) searchInput.value = '';
   select.innerHTML = '';
 
-  const grp = state.groups.find(g => g.id === state.selectedGroupId);
-  const enrolledIds = grp ? grp.alumnos.map(a => a.id) : [];
+  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
+  const enrolledIds = (grp && grp.alumnos) ? grp.alumnos.map(a => a.id) : [];
 
-  const unenrolled = state.allSystemStudents.filter(s => !enrolledIds.includes(s.id));
+  const unenrolled = (state.allSystemStudents || []).filter(s => !enrolledIds.includes(s.id));
 
   if (unenrolled.length === 0) {
     select.innerHTML = `<option value="">No hay alumnos pendientes por inscribir</option>`;
@@ -1452,8 +1469,8 @@ async function removeStudentFromGroup(studentId) {
     } catch(e) { console.error("Error al borrar inscripción:", e); }
   }
 
-  const selected = state.groups.find(g => g.id === state.selectedGroupId);
-  if (selected) {
+  const selected = (state.groups || []).find(g => g.id === state.selectedGroupId);
+  if (selected && selected.alumnos) {
     selected.alumnos = selected.alumnos.filter(a => a.id !== studentId);
     renderManagementView();
     showToast("Alumno removido del grupo.", "info");
@@ -1472,7 +1489,7 @@ async function renderStudentPortal() {
   if (txtMat) txtMat.innerText = `ID / Matrícula: ${student.matricula || student.email}`;
   if (txtAv) txtAv.innerText = (student.name || 'AL').split(' ').map(n=>n[0]).slice(0,2).join('');
 
-  const enrolledGroups = state.groups.filter(g => g.alumnos && g.alumnos.some(a => a.id === student.id));
+  const enrolledGroups = (state.groups || []).filter(g => g.alumnos && g.alumnos.some(a => a.id === student.id));
   const container = document.getElementById('studentEnrolledGroupsList');
   if (container) {
     container.innerHTML = '';
@@ -1517,8 +1534,8 @@ async function renderStudentPortal() {
         historyTbody.innerHTML = `<tr><td colspan="3" class="p-3 text-center text-slate-400">Sin clases registradas aún.</td></tr>`;
       } else {
         dbSessions.forEach(sess => {
-          const grp = state.groups.find(g => g.id === sess.grupo_id);
-          if (grp && grp.alumnos.some(a => a.id === student.id)) {
+          const grp = (state.groups || []).find(g => g.id === sess.grupo_id);
+          if (grp && grp.alumnos && grp.alumnos.some(a => a.id === student.id)) {
             const asist = dbUserAsist.find(a => a.sesion_id === sess.id);
             const wasPresent = asist && asist.estado === 'presente';
             const dt = new Date(sess.fecha || sess.creado_en).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -1819,7 +1836,7 @@ async function studentRegisterAttendance() {
     return showToast('El código del salón es incorrecto o acaba de cambiar. Mira nuevamente la pantalla del profesor.', 'error');
   }
 
-  const grp = state.groups.find(g => g.id === state.selectedGroupId);
+  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
   if (!grp) return;
 
   const verificationAgeMs = Date.now() - Number(state.gpsVerification.checkedAt || 0);
@@ -1839,7 +1856,7 @@ async function studentRegisterAttendance() {
 
   if (!verified) return;
 
-  let st = grp.alumnos.find(a => a.id === student.id);
+  let st = (grp.alumnos || []).find(a => a.id === student.id);
   if (!st) {
     st = {
       id: student.id,
@@ -1851,6 +1868,7 @@ async function studentRegisterAttendance() {
       deviceId: '-',
       sospechoso: false
     };
+    if (!grp.alumnos) grp.alumnos = [];
     grp.alumnos.push(st);
   }
 
@@ -1944,6 +1962,26 @@ async function deleteGroupFromSupabase(groupId, groupName) {
       }
     } catch(e) {
       console.error("Error eliminando materia:", e);
+    }
+  }
+}
+
+async function deleteSessionFromSupabase(sessionId) {
+  if (!confirm("¿Estás seguro de eliminar esta sesión? Se borrarán los registros de asistencia asociados.")) return;
+
+  if (state.supabaseClient) {
+    try {
+      await state.supabaseClient.from('asistencias').delete().eq('sesion_id', sessionId);
+      const { error } = await state.supabaseClient.from('sesiones').delete().eq('id', sessionId);
+
+      if (error) {
+        showToast(`Error al eliminar sesión: ${error.message}`, "error");
+      } else {
+        showToast("Sesión eliminada correctamente.", "success");
+        await renderReports();
+      }
+    } catch(e) {
+      console.error("Error eliminando sesión:", e);
     }
   }
 }
