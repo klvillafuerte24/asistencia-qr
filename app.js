@@ -158,6 +158,11 @@ function checkUrlQueryParamsForQR() {
         accuracyM: Number.isFinite(urlTeacherAccuracy) && urlTeacherAccuracy >= 0 ? urlTeacherAccuracy : null
       };
     }
+
+    // Si la app está en la pantalla de login, cambiar automáticamente al formulario de alumno
+    if (typeof switchAuthRole === 'function') {
+      switchAuthRole('alumno');
+    }
   }
 }
 
@@ -718,10 +723,12 @@ async function generateNewToken() {
   const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
   state.sessionToken = `QR-${rand}`;
   
+  // Usamos el origen limpio de la app
   const baseUrl = window.location.origin + window.location.pathname;
   const qrParams = new URLSearchParams({
     grupo: state.selectedGroupId,
-    token: state.sessionToken
+    token: state.sessionToken,
+    action: 'scan' // Marca explícita de escaneo
   });
 
   if (Number.isFinite(Number(state.schoolLocation.lat)) && Number.isFinite(Number(state.schoolLocation.lng))) {
@@ -739,7 +746,9 @@ async function generateNewToken() {
     qrCodeObj.clear();
     qrCodeObj.makeCode(scanUrl);
   }
-  document.getElementById('txtTokenCode').innerText = state.sessionToken;
+  
+  const tokenElem = document.getElementById('txtTokenCode');
+  if (tokenElem) tokenElem.innerText = state.sessionToken;
 
   if (state.supabaseClient && state.selectedGroupId) {
     try {
