@@ -445,115 +445,143 @@
     </div>
 
     <!-- VIEW: ALUMNO PORTAL -->
-    <div id="view-alumno" class="hidden max-w-md mx-auto space-y-5">
-      <div class="app-card p-6 space-y-6">
-        <div class="flex items-center justify-between pb-4 border-b border-cream-200">
-          <div>
-            <span class="text-[10px] font-bold text-cornflower-600 uppercase tracking-widest">Portal del Alumno</span>
-            <h2 id="txtStudentName" class="text-base font-display font-bold text-slate-900">Alumno</h2>
-            <p id="txtStudentMatricula" class="text-xs text-slate-500 font-mono">ID / Matrícula: ---</p>
-          </div>
-          <div id="txtStudentAvatar" class="w-12 h-12 rounded-2xl bg-cornflower-500 text-white font-bold flex items-center justify-center text-base shadow-pill">
-            AL
-          </div>
-        </div>
-
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-display font-bold text-xs text-slate-500 uppercase tracking-wider">Mis Materias Inscritas</h3>
-            <button onclick="openJoinGroupModal()" class="text-xs font-bold text-cornflower-600 hover:underline flex items-center space-x-1">
-              <i class="fa-solid fa-plus"></i>
-              <span>Unirme a una materia</span>
-            </button>
-          </div>
-
-          <div id="studentEnrolledGroupsList" class="space-y-2">
-          </div>
-        </div>
-<div id="studentActionBox" class="bg-cream-50 rounded-2xl p-5 border border-cream-200 text-center space-y-4">
-          <div class="w-16 h-16 mx-auto rounded-2xl bg-cornflower-100 text-cornflower-600 flex items-center justify-center text-2xl shadow-inner">
-            <i class="fa-solid fa-qrcode"></i>
-          </div>
-
-          <div>
-            <span class="px-3 py-1 bg-olive-100 text-olive-600 border border-olive-200 rounded-full text-[10px] font-bold uppercase">Pase de Lista Activo</span>
-            <h3 id="txtActiveClassName" class="font-display font-bold text-sm text-slate-900 mt-2">Materia Activa</h3>
-            <p id="txtActiveClassGroup" class="text-xs text-slate-500">Grupo Activo</p>
-          </div>
-
-          <!-- BOTÓN PARA ABRIR LA CÁMARA Y ESCANEAR -->
-          <div class="pt-2">
-            <button type="button" onclick="openQrScannerModal()" class="w-full py-3 bg-cornflower-600 hover:bg-cornflower-700 text-white font-bold rounded-2xl text-xs transition shadow-md flex items-center justify-center space-x-2">
-              <i class="fa-solid fa-camera text-sm"></i>
-              <span>Escanear Código QR con Cámara</span>
-            </button>
-          </div>
-
-          <div class="relative flex py-1 items-center">
-            <div class="flex-grow border-t border-cream-300"></div>
-            <span class="flex-shrink mx-3 text-[10px] font-bold text-slate-400 uppercase">o escribe el código manual</span>
-            <div class="flex-grow border-t border-cream-300"></div>
-          </div>
-
-          <div class="p-3.5 bg-white rounded-xl border border-cream-200 text-left space-y-2 text-xs">
-            <div class="flex justify-between items-center pb-1 border-b border-slate-100">
-              <span class="text-slate-700 font-bold flex items-center space-x-1.5">
-                <i class="fa-solid fa-location-dot text-cornflower-500"></i>
-                <span>Verificación de Ubicación:</span>
-              </span>
-              <span id="txtGpsStatus" class="font-bold text-olive-600">Comprobando...</span>
-            </div>
-            <p class="text-[10px] text-slate-500">
-              Otorga permisos de ubicación para validar tu presencia en el salón.
-            </p>
-          </div>
-
-          <div class="text-left space-y-1.5">
-            <label for="inputAttendanceCode" class="block text-xs font-bold text-slate-600">Código mostrado en el salón</label>
-            <input id="inputAttendanceCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" placeholder="0000" oninput="this.value=this.value.replace(/\D/g, '').slice(0,4)" class="w-full bg-white border border-cream-300 rounded-2xl px-4 py-3 text-center text-2xl tracking-[0.45em] pl-[0.45em] font-mono font-black text-slate-900 focus:outline-none focus:border-cornflower-500">
-            <p class="text-[10px] text-slate-500">Escribe el número de 4 dígitos que aparece junto al QR.</p>
-          </div>
-
-          <button id="btnStudentRegister" onclick="studentRegisterAttendance()" disabled class="opacity-50 cursor-not-allowed w-full py-4 bg-cornflower-500 hover:bg-cornflower-600 text-white font-extrabold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
-            <i class="fa-solid fa-check"></i>
-            <span>REGISTRAR MI ASISTENCIA</span>
-          </button>
-        </div>
-
-        <div id="studentInactiveNotice" class="hidden bg-cream-50 rounded-2xl p-6 border border-cream-200 text-center space-y-2">
-          <i class="fa-solid fa-clock text-slate-400 text-2xl mb-1 block"></i>
-          <p class="font-display font-bold text-xs text-slate-700">El pase de lista no está activo.</p>
-          <p class="text-[11px] text-slate-500">Escanea el código QR proyectado en clase por tu profesor para abrir la sesión.</p>
-        </div>
-
-        <div id="studentSuccessBox" class="hidden p-6 bg-olive-100 border border-olive-200 rounded-2xl text-center space-y-3">
-          <div class="w-14 h-14 mx-auto rounded-full bg-olive-500 text-white flex items-center justify-center text-2xl font-bold shadow-md">
-            <i class="fa-solid fa-check"></i>
-          </div>
-          <h3 class="font-display font-bold text-base text-slate-900">¡Asistencia Confirmada!</h3>
-          <p class="text-xs text-slate-600">Tu registro ha sido guardado exitosamente en la base de datos.</p>
-          <p id="txtSuccessTime" class="text-[11px] font-mono text-olive-700 font-bold pt-2 border-t border-olive-200"></p>
-        </div>
-
-        <div class="pt-4 border-t border-cream-200 space-y-3">
-          <h3 class="font-display font-bold text-xs text-slate-500 uppercase tracking-wider">Mi Historial Detallado por Fecha</h3>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider">
-                <tr>
-                  <th class="p-2.5 rounded-l-xl">Fecha</th>
-                  <th class="p-2.5">Materia</th>
-                  <th class="p-2.5 text-center rounded-r-xl">Estado</th>
-                </tr>
-              </thead>
-              <tbody id="tblStudentHistoryBody" class="divide-y divide-cream-100">
-              </tbody>
-            </table>
-          </div>
-        </div>
+<div id="view-alumno" class="hidden max-w-md mx-auto space-y-5">
+  
+  <!-- TARJETA DE PERFIL ALUMNO -->
+  <div class="app-card p-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <span class="text-[10px] font-bold text-cornflower-600 uppercase tracking-widest">Portal del Alumno</span>
+        <h2 id="txtStudentName" class="text-base font-display font-bold text-slate-900">Alumno</h2>
+        <p id="txtStudentMatricula" class="text-xs text-slate-500 font-mono">ID / Matrícula: ---</p>
+      </div>
+      <div id="txtStudentAvatar" class="w-12 h-12 rounded-2xl bg-cornflower-500 text-white font-bold flex items-center justify-center text-base shadow-pill">
+        AL
       </div>
     </div>
+  </div>
 
+  <!-- BARRA DE PEGA/SUB-PESTAÑAS -->
+  <div class="flex p-1 bg-slate-100 rounded-2xl space-x-1 border border-slate-200">
+    <button id="btnSubTabStudentClass" onclick="switchStudentSubTab('clase')" class="flex-1 py-2 text-center text-xs font-bold bg-white text-cornflower-700 shadow-sm rounded-xl transition">
+      📱 Pase Activo
+    </button>
+    <button id="btnSubTabStudentGroups" onclick="switchStudentSubTab('materias')" class="flex-1 py-2 text-center text-xs font-bold text-slate-500 rounded-xl transition">
+      📚 Mis Materias
+    </button>
+    <button id="btnSubTabStudentHistory" onclick="switchStudentSubTab('historial')" class="flex-1 py-2 text-center text-xs font-bold text-slate-500 rounded-xl transition">
+      📊 Historial
+    </button>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 1. PESTAÑA: PASE DE LISTA ACTIVO -->
+  <!-- ========================================================= -->
+  <div id="secStudentActiveClass" class="space-y-4">
+    <div id="studentActionBox" class="bg-cream-50 rounded-2xl p-5 border border-cream-200 text-center space-y-4">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-cornflower-100 text-cornflower-600 flex items-center justify-center text-2xl shadow-inner">
+        <i class="fa-solid fa-qrcode"></i>
+      </div>
+
+      <div>
+        <span class="px-3 py-1 bg-olive-100 text-olive-600 border border-olive-200 rounded-full text-[10px] font-bold uppercase">Pase de Lista Activo</span>
+        <h3 id="txtActiveClassName" class="font-display font-bold text-sm text-slate-900 mt-2">Materia Activa</h3>
+        <p id="txtActiveClassGroup" class="text-xs text-slate-500">Grupo Activo</p>
+      </div>
+
+      <!-- BOTÓN PARA ABRIR LA CÁMARA Y ESCANEAR -->
+      <div class="pt-2">
+        <button type="button" onclick="openQrScannerModal()" class="w-full py-3 bg-cornflower-600 hover:bg-cornflower-700 text-white font-bold rounded-2xl text-xs transition shadow-md flex items-center justify-center space-x-2">
+          <i class="fa-solid fa-camera text-sm"></i>
+          <span>Escanear Código QR con Cámara</span>
+        </button>
+      </div>
+
+      <div class="relative flex py-1 items-center">
+        <div class="flex-grow border-t border-cream-300"></div>
+        <span class="flex-shrink mx-3 text-[10px] font-bold text-slate-400 uppercase">o escribe el código manual</span>
+        <div class="flex-grow border-t border-cream-300"></div>
+      </div>
+
+      <div class="p-3.5 bg-white rounded-xl border border-cream-200 text-left space-y-2 text-xs">
+        <div class="flex justify-between items-center pb-1 border-b border-slate-100">
+          <span class="text-slate-700 font-bold flex items-center space-x-1.5">
+            <i class="fa-solid fa-location-dot text-cornflower-500"></i>
+            <span>Verificación de Ubicación:</span>
+          </span>
+          <span id="txtGpsStatus" class="font-bold text-olive-600">Comprobando...</span>
+        </div>
+        <p class="text-[10px] text-slate-500">
+          Otorga permisos de ubicación para validar tu presencia en el salón.
+        </p>
+      </div>
+
+      <div class="text-left space-y-1.5">
+        <label for="inputAttendanceCode" class="block text-xs font-bold text-slate-600">Código mostrado en el salón</label>
+        <input id="inputAttendanceCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" placeholder="0000" oninput="this.value=this.value.replace(/\D/g, '').slice(0,4)" class="w-full bg-white border border-cream-300 rounded-2xl px-4 py-3 text-center text-2xl tracking-[0.45em] pl-[0.45em] font-mono font-black text-slate-900 focus:outline-none focus:border-cornflower-500">
+        <p class="text-[10px] text-slate-500">Escribe el número de 4 dígitos que aparece junto al QR.</p>
+      </div>
+
+      <button id="btnStudentRegister" onclick="studentRegisterAttendance()" disabled class="opacity-50 cursor-not-allowed w-full py-4 bg-cornflower-500 hover:bg-cornflower-600 text-white font-extrabold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
+        <i class="fa-solid fa-check"></i>
+        <span>REGISTRAR MI ASISTENCIA</span>
+      </button>
+    </div>
+
+    <div id="studentInactiveNotice" class="hidden bg-cream-50 rounded-2xl p-6 border border-cream-200 text-center space-y-2">
+      <i class="fa-solid fa-clock text-slate-400 text-2xl mb-1 block"></i>
+      <p class="font-display font-bold text-xs text-slate-700">El pase de lista no está activo.</p>
+      <p class="text-[11px] text-slate-500">Escanea el código QR proyectado en clase por tu profesor para abrir la sesión.</p>
+    </div>
+
+    <div id="studentSuccessBox" class="hidden p-6 bg-olive-100 border border-olive-200 rounded-2xl text-center space-y-3">
+      <div class="w-14 h-14 mx-auto rounded-full bg-olive-500 text-white flex items-center justify-center text-2xl font-bold shadow-md">
+        <i class="fa-solid fa-check"></i>
+      </div>
+      <h3 class="font-display font-bold text-base text-slate-900">¡Asistencia Confirmada!</h3>
+      <p class="text-xs text-slate-600">Tu registro ha sido guardado exitosamente en la base de datos.</p>
+      <p id="txtSuccessTime" class="text-[11px] font-mono text-olive-700 font-bold pt-2 border-t border-olive-200"></p>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 2. PESTAÑA: MIS MATERIAS INSCRITAS -->
+  <!-- ========================================================= -->
+  <div id="secStudentGroups" class="hidden space-y-3">
+    <div class="flex items-center justify-between">
+      <h3 class="font-display font-bold text-xs text-slate-500 uppercase tracking-wider">Mis Materias Inscritas</h3>
+      <button onclick="openJoinGroupModal()" class="text-xs font-bold text-cornflower-600 hover:underline flex items-center space-x-1">
+        <i class="fa-solid fa-plus"></i>
+        <span>Unirme a una materia</span>
+      </button>
+    </div>
+
+    <div id="studentEnrolledGroupsList" class="space-y-2">
+      <!-- Aquí se renderizan dinámicamente las materias con el botón de baja -->
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 3. PESTAÑA: HISTORIAL DE ASISTENCIAS -->
+  <!-- ========================================================= -->
+  <div id="secStudentHistory" class="hidden space-y-3">
+    <h3 class="font-display font-bold text-xs text-slate-500 uppercase tracking-wider">Mi Historial Detallado por Fecha</h3>
+    <div class="overflow-x-auto bg-white rounded-2xl border border-cream-200 shadow-sm">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-cream-50 text-slate-500 font-bold uppercase tracking-wider border-b border-cream-200">
+          <tr>
+            <th class="p-2.5">Fecha</th>
+            <th class="p-2.5">Materia</th>
+            <th class="p-2.5 text-center">Estado</th>
+          </tr>
+        </thead>
+        <tbody id="tblStudentHistoryBody" class="divide-y divide-cream-100">
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
 <!-- VISTA REPORTES -->
 <div id="view-reportes" class="hidden space-y-6">
   
