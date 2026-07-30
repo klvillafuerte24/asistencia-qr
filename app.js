@@ -67,7 +67,7 @@ function showToast(message, type = 'info') {
     toast.classList.add('opacity-0', 'translate-y-4');
     setTimeout(() => toast.remove(), 300);
   }, 3500);
-}
+} 
 
 window.addEventListener('DOMContentLoaded', async () => {
   initQR();
