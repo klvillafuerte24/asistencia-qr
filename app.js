@@ -1318,13 +1318,23 @@ async function submitJoinGroup() {
   const code = document.getElementById('inputJoinCode').value.trim().toUpperCase();
   if (!code) return showToast("Ingresa el código de la materia.", "warning");
 
-  const targetGroup = state.groups.find(g => g.codigo === code || g.id.toLowerCase().includes(code.toLowerCase()));
-  if (!targetGroup) return showToast("El código de materia no existe.", "error");
-
   const student = state.currentUser;
+  if (!student) return showToast("Debes iniciar sesión como alumno.", "error");
 
   if (state.supabaseClient) {
     try {
+      // 1. Buscamos el grupo directamente en la tabla de Supabase por su código (periodo) o por su ID
+      let { data: targetGroup, error: groupErr } = await state.supabaseClient
+        .from('grupos')
+        .select('*')
+        .or(`periodo.ilike.${code},id.eq.${code}`)
+        .maybeSingle();
+
+      if (!targetGroup) {
+        return showToast("El código de materia no existe.", "error");
+      }
+
+      // 2. Verificamos si el alumno ya está inscrito en ese grupo
       const { data: existing } = await state.supabaseClient
         .from('inscripciones')
         .select('*')
@@ -1338,19 +1348,23 @@ async function submitJoinGroup() {
         return;
       }
 
-      const { error } = await state.supabaseClient
+      // 3. Insertamos la nueva inscripción
+      const { error: enrollErr } = await state.supabaseClient
         .from('inscripciones')
         .insert([{
           grupo_id: targetGroup.id,
           alumno_id: student.id
         }]);
 
-      if (error) {
-        return showToast(`Error al inscribirte: ${error.message}`, "error");
+      if (enrollErr) {
+        return showToast(`Error al inscribirte: ${enrollErr.message}`, "error");
       } else {
-        showToast(`¡Te has inscrito a ${targetGroup.materia}!`, "success");
+        showToast(`¡Te has inscrito a ${targetGroup.nombre_materia}!`, "success");
       }
-    } catch(e) { console.error("Error inscripcion:", e); }
+    } catch(e) { 
+      console.error("Error inscripcion:", e); 
+      return showToast("Ocurrió un error al procesar la inscripción.", "error");
+    }
   }
 
   closeJoinGroupModal();
