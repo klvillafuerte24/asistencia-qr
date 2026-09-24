@@ -823,12 +823,95 @@ async function renderReports() {
 
   const totalSessions = dbSessions.length;
 
-  dbSessions.forEach(s => {
+  // 1. RENDER ACUMULADO
+  if (!grp.alumnos || grp.alumnos.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
+  } else {
+    const sortedReportAlumnos = sortStudentsAlphabetically(grp.alumnos);
+    sortedReportAlumnos.forEach((st, idx) => {
+      const studentAtt = dbAttendances.filter(a => a.alumno_id === st.id && dbSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente').length;
+      const studentFaltas = Math.max(0, totalSessions - studentAtt);
+      const pct = totalSessions > 0 ? Math.round((studentAtt / totalSessions) * 100) : 100;
+
+      let pctBadge = "bg-olive-100 text-olive-600 border-olive-200";
+      if (pct < 80) pctBadge = "bg-peach-100 text-peach-500 border-peach-200";
+      if (pct < 70) pctBadge = "bg-sangria-100 text-sangria-600 border-sangria-200";
+
+      const tr = document.createElement('tr');
+      tr.className = "hover:bg-cream-50 transition";
+      tr.innerHTML = `
+        <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
+        <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
+        <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
+        <td class="p-3.5 text-center font-semibold text-slate-700">${totalSessions}</td>
+        <td class="p-3.5 text-center font-semibold text-olive-600">${studentAtt}</td>
+        <td class="p-3.5 text-center font-semibold text-sangria-600">${studentFaltas}</td>
+        <td class="p-3.5 text-center">
+          <span class="px-3 py-1 rounded-lg text-xs font-black border ${pctBadge}">
+            ${pct}%
+          </span>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // 2. RENDER MATRIZ DIARIA
+  const mHeader = document.getElementById('tblMatrixHeader');
+  const mBody = document.getElementById('tblMatrixBody');
+
+  if (mHeader && mBody) {
+    mHeader.innerHTML = '';
+    mBody.innerHTML = '';
+    let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 w-10 text-center">#</th><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
+    
+    // Mostramos las sesiones en orden cronológico en la matriz
+    const chronologicalSessions = [...dbSessions].reverse();
+    chronologicalSessions.forEach(s => {
+      const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
+      headerRow += `<th class="p-3.5 text-center font-mono">${dtStr}</th>`;
+    });
+    headerRow += `<th class="p-3.5 text-center rounded-r-xl">%</th></tr>`;
+    mHeader.innerHTML = headerRow;
+
+    if (!grp.alumnos || grp.alumnos.length === 0) {
+      mBody.innerHTML = `<tr><td colspan="${chronologicalSessions.length + 4}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
+    } else {
+      const sortedMatrixAlumnos = sortStudentsAlphabetically(grp.alumnos);
+      sortedMatrixAlumnos.forEach((st, idx) => {
+        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
+        let attCount = 0;
+
+        chronologicalSessions.forEach(s => {
+          const hasAtt = dbAttendances.some(a => a.sesion_id === s.id && a.alumno_id === st.id && a.estado === 'presente');
+          if (hasAtt) attCount++;
+          tr += `<td class="p-3 text-center text-sm">${hasAtt ? '✔️' : '❌'}</td>`;
+        });
+
+        const pct = totalSessions > 0 ? Math.round((attCount / totalSessions) * 100) : 100;
+        tr += `<td class="p-3 text-center font-extrabold text-slate-800">${pct}%</td></tr>`;
+        mBody.innerHTML += tr;
+      });
+    }
+  }
+
+  // 3. RENDER SUB-TABLA DE GESTIONAR SESIONES
+  const masterChk = document.getElementById('chkSelectAllSessions');
+  if (masterChk) masterChk.checked = false;
+  if (typeof updateSelectedCount === 'function') updateSelectedCount();
+
+  const sessBody = document.getElementById('tblSessionsManageBody');
+  if (sessBody) {
+    sessBody.innerHTML = '';
+    if (!dbSessions || dbSessions.length === 0) {
+      sessBody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400 font-medium">Sin sesiones registradas en esta materia.</td></tr>`;
+    } else {
+      dbSessions.forEach(s => {
         const fechaObj = new Date(s.fecha || s.creado_en);
         const fechaStr = fechaObj.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
         const hrInicio = fechaObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const hrFin = s.fecha_fin ? new Date(s.fecha_fin).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '---';
-        
+
         const tr = document.createElement('tr');
         tr.className = "hover:bg-cream-50 transition border-b border-cream-100";
         tr.innerHTML = `
@@ -849,8 +932,9 @@ async function renderReports() {
         `;
         sessBody.appendChild(tr);
       });
+    }
   }
-
+}
   // 2. RENDER MATRIZ DIARIA
   const mHeader = document.getElementById('tblMatrixHeader');
   const mBody = document.getElementById('tblMatrixBody');
