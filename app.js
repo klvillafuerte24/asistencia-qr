@@ -596,11 +596,16 @@ async function loadGroupsData() {
   }
 }
 
+// REEMPLAZAR EN app.js
 function logout() {
   if (state.sessionActive && state.currentUser?.role === 'profesor') {
     stopClassSession();
   }
+  
+  // FIX: Limpiar AMBAS memorias para evitar sesiones fantasma
   localStorage.removeItem('asistencia_user');
+  sessionStorage.removeItem('asistencia_user'); 
+  
   state.currentUser = null;
 
   const inputsToClear = [
@@ -617,7 +622,7 @@ function logout() {
   document.getElementById('appMain')?.classList.add('hidden');
   document.getElementById('view-login')?.classList.remove('hidden');
   hideAllViews();
-  showToast("Sesión cerrada.", "info");
+  showToast("Sesión cerrada correctamente.", "info");
 }
 
 function renderNavTabs() {
