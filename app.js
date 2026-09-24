@@ -79,21 +79,22 @@ window.addEventListener('DOMContentLoaded', async () => {
   initSupabaseAutoConnect();
   checkUrlQueryParamsForQR();
 
-  // FIX: Detectar si Supabase mandó un token de recuperación en la URL (#access_token...&type=recovery)
+  // FIX PRIORITARIO: Si la URL trae el token de recuperación de Supabase (#access_token...&type=recovery)
   const hash = window.location.hash;
-  if (hash && hash.includes('type=recovery')) {
+  if (hash && (hash.includes('type=recovery') || hash.includes('access_token'))) {
     const modalNewPass = document.getElementById('modalResetNewPass');
-    if (modalNewPass) modalNewPass.classList.remove('hidden');
-    return; // Detenemos el login normal para que cambie la contraseña primero
+    if (modalNewPass) {
+      modalNewPass.classList.remove('hidden');
+    }
+    return; // Detiene por completo la carga para que el usuario no vea el login y pueda cambiar su clave
   }
   
-  // FIX: Busca en localStorage PRIMERO, si no, busca en sessionStorage
+  // Si no es recuperación, revisa la sesión normal de usuario guardada
   const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
   if (savedUser) {
     try {
       state.currentUser = JSON.parse(savedUser);
       await loadGroupsData();
-      // Le pasamos true solo si venía de localStorage (para mantener la persistencia larga)
       finalizeLogin(!!localStorage.getItem('asistencia_user')); 
     } catch(e) {
       localStorage.removeItem('asistencia_user');
@@ -2802,7 +2803,7 @@ async function submitNewPasswordRecovery() {
     try {
       showToast("Actualizando contraseña...", "info");
 
-      // Supabase actualiza la contraseña del usuario que viene autenticado por el enlace del correo
+      // Supabase toma automáticamente el token de la URL para autorizar el cambio
       const { error } = await state.supabaseClient.auth.updateUser({
         password: newPass
       });
@@ -2810,11 +2811,13 @@ async function submitNewPasswordRecovery() {
       if (error) {
         showToast(`Error: ${error.message}`, "error");
       } else {
-        showToast("¡Contraseña actualizada con éxito! Inicia sesión.", "success");
+        showToast("¡Contraseña actualizada con éxito! Ahora inicia sesión.", "success");
         
-        // Ocultamos el modal y limpiamos la URL
+        // Ocultamos el modal, limpiamos el token de la barra de direcciones y cerramos sesión por seguridad
         document.getElementById('modalResetNewPass')?.classList.add('hidden');
         window.history.replaceState({}, document.title, window.location.pathname);
+        
+        await state.supabaseClient.auth.signOut();
       }
     } catch(e) {
       console.error("Error al actualizar pass:", e);
