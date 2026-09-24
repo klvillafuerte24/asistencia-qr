@@ -312,6 +312,7 @@ function finalizeLogin(saveToStorage = false) {
   }
 }
 
+// REEMPLAZAR EN app.js
 async function submitDocenteLogin(e) {
   e.preventDefault();
   const email = document.getElementById('inputDocenteEmail')?.value.trim();
@@ -322,49 +323,52 @@ async function submitDocenteLogin(e) {
 
   if (state.supabaseClient) {
     try {
-      const { data: authData } = await state.supabaseClient.auth.signInWithPassword({
+      // 1. Validar directamente con Supabase Auth
+      const { data: authData, error: authError } = await state.supabaseClient.auth.signInWithPassword({
         email: email,
         password: pass
       });
 
+      // FIX: Si Supabase rechaza la contraseña o correo, DETENEMOS el acceso
+      if (authError) {
+        console.error("Error Auth:", authError.message);
+        return showToast("Correo o contraseña incorrectos.", "error");
+      }
+
       const userAuthId = authData?.user?.id;
 
-      let query = state.supabaseClient.from('profesores').select('*');
-      if (userAuthId) {
-        query = query.or(`user_id.eq.${userAuthId},email.ilike.${email}`);
-      } else {
-        query = query.ilike('email', email);
-      }
-
-      const { data } = await query.maybeSingle();
+      // 2. Si la contraseña es correcta, buscamos los datos del profesor
+      const { data } = await state.supabaseClient
+        .from('profesores')
+        .select('*')
+        .eq('user_id', userAuthId)
+        .maybeSingle();
 
       if (data) {
-        state.currentUser = { 
+        state.currentUser = {
           id: data.id,
           userId: data.user_id,
-          name: data.nombre, 
-          email: data.email || email, 
-          role: 'profesor' 
+          name: data.nombre,
+          email: data.email || email,
+          role: 'profesor'
         };
       } else {
-        return showToast("No se encontró el registro de profesor en la base de datos.", "error");
+        return showToast("No se encontró el perfil de profesor en la base de datos.", "error");
       }
-    } catch(err) { 
-      console.error("Error autenticando docente:", err); 
-      return showToast("Error al autenticar con el servidor.", "error");
+    } catch(err) {
+      console.error("Error autenticando docente:", err);
+      return showToast("Error al conectar con el servidor.", "error");
     }
   }
 
-  if (!state.currentUser) {
-    showToast("No se pudo obtener la información del profesor", "error");
-    return;
-  }
+  if (!state.currentUser) return; // Se detiene si falló la validación
 
   await loadGroupsData();
   finalizeLogin(remember);
   showToast(`¡Bienvenido docente ${state.currentUser.name}!`, "success");
 }
 
+// REEMPLAZAR EN app.js
 async function submitAlumnoLogin(e) {
   e.preventDefault();
   const input = document.getElementById('inputAlumnoMatricula')?.value.trim().toUpperCase();
@@ -375,28 +379,45 @@ async function submitAlumnoLogin(e) {
 
   if (state.supabaseClient) {
     try {
-      const { data } = await state.supabaseClient
+      // 1. Buscar el correo real del alumno usando su Matrícula o Correo
+      const { data: alumnoData, error: searchError } = await state.supabaseClient
         .from('alumnos')
         .select('*')
         .or(`matricula.ilike.${input},email.ilike.${input}`)
         .maybeSingle();
 
-      if (data) {
-        state.currentUser = { 
-          id: data.id, 
-          userId: data.user_id, 
-          name: data.nombre_completo, 
-          matricula: data.matricula, 
-          email: data.email, 
-          role: 'alumno' 
-        };
-      } else {
-        return showToast("No se encontró ningún alumno con ese ID.", "error");
+      if (!alumnoData) {
+        return showToast("No se encontró ningún alumno con ese ID o Correo.", "error");
       }
+
+      // 2. Validar la contraseña contra Supabase Auth
+      const { error: authError } = await state.supabaseClient.auth.signInWithPassword({
+        email: alumnoData.email,
+        password: pass
+      });
+
+      // FIX: Si la contraseña no coincide, bloqueamos el paso
+      if (authError) {
+        return showToast("Contraseña incorrecta.", "error");
+      }
+
+      // 3. Credenciales correctas, armamos la sesión
+      state.currentUser = {
+        id: alumnoData.id,
+        userId: alumnoData.user_id,
+        name: alumnoData.nombre_completo,
+        matricula: alumnoData.matricula,
+        email: alumnoData.email,
+        role: 'alumno'
+      };
+
     } catch(err) {
+      console.error("Error login alumno:", err);
       return showToast("Error de conexión con Supabase.", "error");
     }
   }
+
+  if (!state.currentUser) return;
 
   await loadGroupsData();
   finalizeLogin(remember);
