@@ -73,34 +73,30 @@ function showToast(message, type = 'info') {
 } 
 
 // REEMPLAZAR EN app.js
+// REEMPLAZAR BLOQUE DOMContentLoaded EN app.js
 window.addEventListener('DOMContentLoaded', async () => {
   initQR();
   loadStoredSettings();
   initSupabaseAutoConnect();
   checkUrlQueryParamsForQR();
 
-  // FIX PRIORITARIO: Si la URL trae el token de recuperación de Supabase (#access_token...&type=recovery)
+  // Detectar si la URL viene desde el correo de recuperación de contraseña de Supabase
   const hash = window.location.hash;
-  if (hash && (hash.includes('type=recovery') || hash.includes('access_token'))) {
-      const callbackUrl = new URL(window.location.href);
-  const hashParams = new URLSearchParams(callbackUrl.hash.replace(/^#/, ''));
-  const isAuthCallback = callbackUrl.searchParams.has('code') ||
-    hashParams.get('type') === 'recovery' || hashParams.has('access_token');
+  const urlParams = new URLSearchParams(window.location.search);
+  const isRecovery = (hash && hash.includes('type=recovery')) || urlParams.has('code');
 
-  const savedUser = isAuthCallback ? null :
-    (localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user'));
-  }
-  
-  // Si no es recuperación, revisa la sesión normal de usuario guardada
-  const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
-  if (savedUser) {
-    try {
-      state.currentUser = JSON.parse(savedUser);
-      await loadGroupsData();
-      finalizeLogin(!!localStorage.getItem('asistencia_user')); 
-    } catch(e) {
-      localStorage.removeItem('asistencia_user');
-      sessionStorage.removeItem('asistencia_user');
+  // Si no es un enlace de recuperación, cargamos la sesión guardada normalmente
+  if (!isRecovery) {
+    const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
+    if (savedUser) {
+      try {
+        state.currentUser = JSON.parse(savedUser);
+        await loadGroupsData();
+        finalizeLogin(!!localStorage.getItem('asistencia_user')); 
+      } catch(e) {
+        localStorage.removeItem('asistencia_user');
+        sessionStorage.removeItem('asistencia_user');
+      }
     }
   }
 });
@@ -182,20 +178,27 @@ function initSupabaseAutoConnect() {
   if (cleanUrl && cleanKey && window.supabase) {
     try {
       state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
-      state.supabaseClient.auth.onAuthStateChange((event) => {
+      
+      // Escuchar eventos de autenticación
+      state.supabaseClient.auth.onAuthStateChange((event, session) => {
         if (event === 'PASSWORD_RECOVERY') {
-          document.getElementById('modalResetNewPass')?.classList.remove('hidden');
-          document.getElementById('inputNewPasswordRecovery')?.focus();
+          // Mostramos el modal de cambiar contraseña
+          const modal = document.getElementById('modalResetNewPass');
+          if (modal) {
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+              document.getElementById('inputNewPasswordRecovery')?.focus();
+            }, 100);
+          }
         }
       });
+
       if (loginInd) {
-        // Diseño más limpio, sin bordes toscos, solo texto útil
         loginInd.className = "inline-flex items-center text-slate-500 text-xs font-medium";
         loginInd.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span><span>Sistema en línea y listo</span>`;
       }
       if (headerBadge) {
         headerBadge.classList.remove('hidden');
-        // Solo un punto verde sutil en la cabecera
         headerBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 mr-1 animate-pulse"></span> En línea`;
       }
 
@@ -2827,3 +2830,40 @@ async function requestPasswordRecovery() {
   }
 }
 
+
+// AGREGAR AL FINAL DE app.js
+async function submitNewPasswordRecovery() {
+  const newPass = document.getElementById('inputNewPasswordRecovery')?.value.trim();
+
+  if (!newPass || newPass.length < 6) {
+    return showToast("La nueva contraseña debe tener al menos 6 caracteres.", "warning");
+  }
+
+  if (!state.supabaseClient) {
+    return showToast("No hay conexión con el servidor.", "error");
+  }
+
+  try {
+    showToast("Actualizando contraseña...", "info");
+
+    const { error } = await state.supabaseClient.auth.updateUser({
+      password: newPass
+    });
+
+    if (error) {
+      showToast(`Error al actualizar: ${error.message}`, "error");
+    } else {
+      showToast("¡Contraseña actualizada con éxito! Ya puedes iniciar sesión.", "success");
+      
+      // Ocultar modal y limpiar campo
+      document.getElementById('modalResetNewPass')?.classList.add('hidden');
+      document.getElementById('inputNewPasswordRecovery').value = '';
+
+      // Limpiar el hash de la URL para evitar reentradas
+      window.history.replaceState(null, null, window.location.pathname);
+    }
+  } catch (err) {
+    console.error("Error en restablecimiento de contraseña:", err);
+    showToast("Ocurrió un error inesperado al actualizar la contraseña.", "error");
+  }
+}
