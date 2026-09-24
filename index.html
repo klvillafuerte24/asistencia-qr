@@ -60,7 +60,7 @@
 </head>
 <body class="min-h-screen flex flex-col bg-[#FAF7F2] text-slate-800">
 
-  <header id="appHeader" class="medec-header-bg text-white shadow-lg shadow-cornflower-500/20 rounded-b-[2rem] sm:rounded-b-[2.5rem] pt-3 pb-5 px-4 sm:px-8 mb-6 hidden">
+<header id="appHeader" class="medec-header-bg text-white shadow-lg shadow-cornflower-500/20 rounded-b-[2rem] sm:rounded-b-[2.5rem] pt-3 pb-5 px-4 sm:px-8 mb-6 hidden">
     <div class="max-w-6xl mx-auto">
       <div class="flex items-center justify-between h-14">
         <div class="flex items-center space-x-3">
@@ -74,7 +74,7 @@
             <div class="flex items-center space-x-2 mt-0.5">
               <p id="txtHeaderRole" class="text-[11px] text-cornflower-100 font-medium">Panel de Control</p>
               <span id="supabaseStatusBadge" class="hidden text-[10px] bg-white/20 backdrop-blur-md border border-white/30 px-2 py-0.5 rounded-full font-semibold flex items-center">
-                <span class="w-2 h-2 rounded-full bg-emerald-400 mr-1 animate-pulse"></span> DB Conectada
+                <span class="w-2 h-2 rounded-full bg-emerald-400 mr-1 animate-pulse"></span> En línea
               </span>
             </div>
           </div>
@@ -84,37 +84,23 @@
         </nav>
 
         <div class="flex items-center space-x-2">
-          <!-- Agregar dentro de <header id="appHeader">, junto al botón de Cerrar Sesión -->
-        <div class="flex items-center space-x-2">
-          
-          <!-- BOTÓN DE AYUDA (NUEVO) -->
+          <!-- BOTÓN DE AYUDA (PREGUNTITA) -->
           <button onclick="openRoleHelpModal()" class="w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition active:scale-95 shadow-sm" title="Ayuda e Instrucciones">
             <i class="fa-solid fa-circle-question text-lg"></i>
           </button>
 
+          <!-- BOTÓN MAPA GPS -->
           <button id="btnConfigUbicacion" onclick="toggleGpsModal(true)" class="w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition active:scale-95 hidden" title="Configurar Ubicación del Salón">
             <i class="fa-solid fa-map-location-dot text-sm"></i>
           </button>
           
+          <!-- BADGE DE PERFIL -->
           <div id="userProfileBadge" class="hidden sm:flex items-center space-x-2 bg-white/20 px-3 py-1.5 rounded-2xl border border-white/20 text-xs font-bold">
             <i class="fa-solid fa-circle-user text-peach-200 text-sm"></i>
             <span id="txtProfileName">Usuario</span>
           </div>
 
-          <button onclick="logout()" class="w-10 h-10 rounded-2xl bg-sangria-500/80 hover:bg-sangria-600 border border-white/20 text-white flex items-center justify-center transition active:scale-95" title="Cerrar Sesión">
-            <i class="fa-solid fa-right-from-bracket text-sm"></i>
-          </button>
-        </div>
-
-          <button id="btnConfigUbicacion" onclick="toggleGpsModal(true)" class="w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition active:scale-95 hidden" title="Configurar Ubicación del Salón">
-            <i class="fa-solid fa-location-dot text-sm"></i>
-          </button>
-          
-          <div id="userProfileBadge" class="hidden sm:flex items-center space-x-2 bg-white/20 px-3 py-1.5 rounded-2xl border border-white/20 text-xs font-bold">
-            <i class="fa-solid fa-circle-user text-peach-200 text-sm"></i>
-            <span id="txtProfileName">Usuario</span>
-          </div>
-
+          <!-- BOTÓN CERRAR SESIÓN -->
           <button onclick="logout()" class="w-10 h-10 rounded-2xl bg-sangria-500/80 hover:bg-sangria-600 border border-white/20 text-white flex items-center justify-center transition active:scale-95" title="Cerrar Sesión">
             <i class="fa-solid fa-right-from-bracket text-sm"></i>
           </button>
@@ -123,7 +109,6 @@
       </div>
     </div>
   </header>
-
   <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pb-12">
 
     <!-- VIEW: LOGIN & REGISTER -->
