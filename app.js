@@ -823,37 +823,32 @@ async function renderReports() {
 
   const totalSessions = dbSessions.length;
 
-  // 1. RENDER ACUMULADO
-  if (!grp.alumnos || grp.alumnos.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
-  } else {
-    const sortedReportAlumnos = sortStudentsAlphabetically(grp.alumnos);
-    sortedReportAlumnos.forEach((st, idx) => {
-      const studentAtt = dbAttendances.filter(a => a.alumno_id === st.id && dbSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente').length;
-      const studentFaltas = Math.max(0, totalSessions - studentAtt);
-      const pct = totalSessions > 0 ? Math.round((studentAtt / totalSessions) * 100) : 100;
-
-      let pctBadge = "bg-olive-100 text-olive-600 border-olive-200";
-      if (pct < 80) pctBadge = "bg-peach-100 text-peach-500 border-peach-200";
-      if (pct < 70) pctBadge = "bg-sangria-100 text-sangria-600 border-sangria-200";
-
-      const tr = document.createElement('tr');
-      tr.className = "hover:bg-cream-50 transition";
-      tr.innerHTML = `
-        <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
-        <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
-        <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
-        <td class="p-3.5 text-center font-semibold text-slate-700">${totalSessions}</td>
-        <td class="p-3.5 text-center font-semibold text-olive-600">${studentAtt}</td>
-        <td class="p-3.5 text-center font-semibold text-sangria-600">${studentFaltas}</td>
-        <td class="p-3.5 text-center">
-          <span class="px-3 py-1 rounded-lg text-xs font-black border ${pctBadge}">
-            ${pct}%
-          </span>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    });
+  dbSessions.forEach(s => {
+        const fechaObj = new Date(s.fecha || s.creado_en);
+        const fechaStr = fechaObj.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
+        const hrInicio = fechaObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const hrFin = s.fecha_fin ? new Date(s.fecha_fin).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '---';
+        
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-cream-50 transition border-b border-cream-100";
+        tr.innerHTML = `
+          <td class="p-3.5 text-center border-r border-cream-100">
+            <input type="checkbox" value="${s.id}" onclick="toggleSingleSession()" class="chk-session w-4 h-4 rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500 cursor-pointer transition">
+          </td>
+          <td class="p-3.5">
+            <div class="font-bold text-slate-700">${fechaStr}</div>
+            <div class="text-[10px] font-mono text-slate-500 mt-0.5">Inicio: ${hrInicio} · Fin: ${hrFin}</div>
+          </td>
+          <td class="p-3.5 font-mono font-bold text-cornflower-700">${s.token_qr || '---'}</td>
+          <td class="p-3.5"><span class="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700 border border-olive-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}">${s.estado || 'cerrada'}</span></td>
+          <td class="p-3.5 text-right">
+            <button onclick="deleteSessionFromSupabase('${s.id}')" class="px-3 py-1 bg-sangria-50 hover:bg-sangria-100 text-sangria-600 font-bold border border-sangria-200 rounded-lg text-[11px] transition">
+              <i class="fa-solid fa-trash-can mr-1"></i> Borrar
+            </button>
+          </td>
+        `;
+        sessBody.appendChild(tr);
+      });
   }
 
   // 2. RENDER MATRIZ DIARIA
@@ -927,7 +922,7 @@ async function renderReports() {
       });
     }
   }
-}
+
 
 
 function updateHeroGroupCodeDisplay() {
@@ -1186,7 +1181,9 @@ async function stopClassSession() {
     try {
       await state.supabaseClient
         .from('sesiones')
-        .update({ estado: 'cerrada' })
+        .update({ estado: 'cerrada',
+          fecha_fin: new Date().toISOString() // <-- Agregamos esta línea
+        })
         .eq('id', state.sessionId);
     } catch (error) {
       console.error('Error cerrando la sesión en Supabase:', error);
@@ -2629,4 +2626,51 @@ async function deleteSelectedSessions() {
       console.error("Error borrando sesiones masivas:", e);
     }
   }
+}
+
+function exportCSVMatrix() {
+  const grp = (state.groups || []).find(g => g.id === state.reportGroupId);
+  if (!grp) return showToast("No hay materia seleccionada para exportar.", "warning");
+
+  // Capturamos las filas de la tabla "Matriz Diaria" que ya está renderizada en pantalla
+  const headerRow = document.querySelector('#tblMatrixHeader tr');
+  const bodyRows = document.querySelectorAll('#tblMatrixBody tr');
+
+  if (!headerRow || bodyRows.length === 0) return showToast("No hay datos en la matriz para exportar.", "warning");
+
+  // Codificación para que Excel reconozca tildes y eñes
+  let csvContent = "\uFEFF"; 
+
+  // Función para limpiar celdas (quitar los emojis ✔️ y ❌ y poner Presente/Falta)
+  const parseCell = (cellText) => {
+    let text = cellText.trim();
+    if (text === '✔️') text = 'Presente';
+    if (text === '❌') text = 'Falta';
+    return `"${text.replace(/"/g, '""')}"`; // Escapar comillas dobles
+  };
+
+  const parseRow = (row) => Array.from(row.cells).map(c => parseCell(c.innerText)).join(',');
+
+  // Extraer cabeceras
+  csvContent += parseRow(headerRow) + "\r\n";
+
+  // Extraer alumnos
+  bodyRows.forEach(row => {
+    // Evitamos exportar la fila de "Sin alumnos registrados"
+    if (row.cells.length > 1) {
+      csvContent += parseRow(row) + "\r\n";
+    }
+  });
+
+  // Crear archivo y forzar descarga
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  
+  const cleanMateriaName = grp.materia.replace(/[^a-z0-9]/gi, '_');
+  link.setAttribute("href", url);
+  link.setAttribute("download", `Reporte_Asistencia_${cleanMateriaName}_${grp.grupo}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
