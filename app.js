@@ -686,7 +686,12 @@ function navigateTab(tab) {
     renderStudentPortal();
   } else if (tab === 'reportes') {
     document.getElementById('view-reportes')?.classList.remove('hidden');
-    state.reportGroupId = null;
+    
+    // Si no hay materia seleccionada para reportes, selecciona la primera disponible
+    if (!state.reportGroupId && state.groups && state.groups.length > 0) {
+      state.reportGroupId = state.groups[0].id;
+    }
+
     populateReportGroupSelector();
     renderReports();
   }
@@ -866,6 +871,7 @@ async function renderReports() {
 
  // --- REEMPLAZAR ESTA PARTE AL FINAL DE renderReports() ---
   // Resetear el contador de selecciones al cargar la tabla
+  // RESET Y RENDER DE SESIONES
   const masterChk = document.getElementById('chkSelectAllSessions');
   if (masterChk) masterChk.checked = false;
   updateSelectedCount();
@@ -873,21 +879,21 @@ async function renderReports() {
   const sessBody = document.getElementById('tblSessionsManageBody');
   if (sessBody) {
     sessBody.innerHTML = '';
-    if (dbSessions.length === 0) {
-      sessBody.innerHTML = `<tr><td colspan="5" class="p-3 text-center text-slate-400 font-medium">Sin sesiones registradas en esta materia.</td></tr>`;
+    if (!dbSessions || dbSessions.length === 0) {
+      sessBody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400 font-medium">Sin sesiones registradas en esta materia.</td></tr>`;
     } else {
       dbSessions.forEach(s => {
         const dtStr = new Date(s.fecha || s.creado_en).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
         const tr = document.createElement('tr');
-        tr.className = "hover:bg-cream-50 transition";
+        tr.className = "hover:bg-cream-50 transition border-b border-cream-100";
         tr.innerHTML = `
-          <td class="p-3 text-center border-r border-cream-100">
+          <td class="p-3.5 text-center border-r border-cream-100">
             <input type="checkbox" value="${s.id}" onclick="toggleSingleSession()" class="chk-session w-4 h-4 rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500 cursor-pointer transition">
           </td>
-          <td class="p-3 font-mono text-slate-700">${dtStr}</td>
-          <td class="p-3 font-mono font-bold text-cornflower-700">${s.token_qr}</td>
-          <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700' : 'bg-slate-100 text-slate-600'}">${s.estado}</span></td>
-          <td class="p-3 text-right">
+          <td class="p-3.5 font-mono text-slate-700 font-medium">${dtStr}</td>
+          <td class="p-3.5 font-mono font-bold text-cornflower-700">${s.token_qr || '---'}</td>
+          <td class="p-3.5"><span class="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700 border border-olive-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}">${s.estado || 'cerrada'}</span></td>
+          <td class="p-3.5 text-right">
             <button onclick="deleteSessionFromSupabase('${s.id}')" class="px-3 py-1 bg-sangria-50 hover:bg-sangria-100 text-sangria-600 font-bold border border-sangria-200 rounded-lg text-[11px] transition">
               <i class="fa-solid fa-trash-can mr-1"></i> Borrar
             </button>
@@ -2017,6 +2023,9 @@ function switchReportSubTab(sub) {
     document.getElementById('secReportSesiones')?.classList.remove('hidden');
     if (btnSe) btnSe.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
   }
+
+  // Renders de actualización al cambiar de sub-pestaña
+  renderReports();
 }
 
 async function deleteGroupFromSupabase(groupId, groupName) {
