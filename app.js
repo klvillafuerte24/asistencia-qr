@@ -2568,3 +2568,65 @@ async function discardCurrentSession() {
   renderLiveList();
   closeSummaryModal();
 }
+
+function toggleAllSessions(masterChk) {
+  const checkboxes = document.querySelectorAll('.chk-session');
+  checkboxes.forEach(chk => chk.checked = masterChk.checked);
+  updateSelectedCount();
+}
+
+function toggleSingleSession() {
+  const masterChk = document.getElementById('chkSelectAllSessions');
+  const checkboxes = document.querySelectorAll('.chk-session');
+  // Si todas están marcadas individualmente, marca también la casilla maestra
+  const allChecked = Array.from(checkboxes).length > 0 && Array.from(checkboxes).every(chk => chk.checked);
+  if (masterChk) masterChk.checked = allChecked;
+  updateSelectedCount();
+}
+
+function updateSelectedCount() {
+  const checkboxes = document.querySelectorAll('.chk-session:checked');
+  const count = checkboxes.length;
+  
+  const lblCount = document.getElementById('lblSelectedCount');
+  const btnDelete = document.getElementById('btnDeleteSelected');
+  
+  if (lblCount) lblCount.innerText = count;
+  
+  // Mostrar u ocultar el botón rojo masivo
+  if (btnDelete) {
+    if (count > 0) {
+      btnDelete.classList.remove('hidden');
+    } else {
+      btnDelete.classList.add('hidden');
+    }
+  }
+}
+
+async function deleteSelectedSessions() {
+  const checkboxes = document.querySelectorAll('.chk-session:checked');
+  if (checkboxes.length === 0) return;
+  
+  if (!confirm(`¿Estás seguro de eliminar las ${checkboxes.length} sesiones seleccionadas? Se borrarán las asistencias de los alumnos.`)) return;
+
+  const idsToDelete = Array.from(checkboxes).map(chk => chk.value);
+
+  if (state.supabaseClient) {
+    try {
+      showToast("Eliminando sesiones...", "info");
+      // 1. Borramos las asistencias ligadas
+      await state.supabaseClient.from('asistencias').delete().in('sesion_id', idsToDelete);
+      // 2. Borramos las sesiones
+      const { error } = await state.supabaseClient.from('sesiones').delete().in('id', idsToDelete);
+
+      if (error) {
+        showToast(`Error al borrar: ${error.message}`, "error");
+      } else {
+        showToast(`${idsToDelete.length} sesiones eliminadas correctamente.`, "success");
+        await renderReports();
+      }
+    } catch(e) {
+      console.error("Error borrando sesiones masivas:", e);
+    }
+  }
+}
