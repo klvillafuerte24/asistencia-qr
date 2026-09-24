@@ -82,11 +82,13 @@ window.addEventListener('DOMContentLoaded', async () => {
   // FIX PRIORITARIO: Si la URL trae el token de recuperación de Supabase (#access_token...&type=recovery)
   const hash = window.location.hash;
   if (hash && (hash.includes('type=recovery') || hash.includes('access_token'))) {
-    const modalNewPass = document.getElementById('modalResetNewPass');
-    if (modalNewPass) {
-      modalNewPass.classList.remove('hidden');
-    }
-    return; // Detiene por completo la carga para que el usuario no vea el login y pueda cambiar su clave
+      const callbackUrl = new URL(window.location.href);
+  const hashParams = new URLSearchParams(callbackUrl.hash.replace(/^#/, ''));
+  const isAuthCallback = callbackUrl.searchParams.has('code') ||
+    hashParams.get('type') === 'recovery' || hashParams.has('access_token');
+
+  const savedUser = isAuthCallback ? null :
+    (localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user'));
   }
   
   // Si no es recuperación, revisa la sesión normal de usuario guardada
@@ -180,7 +182,12 @@ function initSupabaseAutoConnect() {
   if (cleanUrl && cleanKey && window.supabase) {
     try {
       state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
-
+      state.supabaseClient.auth.onAuthStateChange((event) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          document.getElementById('modalResetNewPass')?.classList.remove('hidden');
+          document.getElementById('inputNewPasswordRecovery')?.focus();
+        }
+      });
       if (loginInd) {
         // Diseño más limpio, sin bordes toscos, solo texto útil
         loginInd.className = "inline-flex items-center text-slate-500 text-xs font-medium";
@@ -2768,60 +2775,42 @@ function downloadCSV(type) {
 }
 
 async function requestPasswordRecovery() {
-  const emailInput = prompt("Ingresa tu correo electrónico registrado para enviarte las instrucciones de recuperación:");
+  const emailInput = prompt(
+    "Ingresa tu correo electrónico registrado para enviarte las instrucciones de recuperación:"
+  );
   if (!emailInput) return;
 
-  if (state.supabaseClient) {
-    try {
-      showToast("Enviando solicitud...", "info");
-      
-      const { error } = await state.supabaseClient.auth.resetPasswordForEmail(emailInput.trim(), {
-        redirectTo: window.location.href, // Redirige de vuelta a la app para cambiar la contraseña
-      });
+  const email = emailInput.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showToast("Escribe un correo electrónico válido.", "warning");
+    return;
+  }
 
-      if (error) {
-        showToast(`Error: ${error.message}`, "error");
-      } else {
-        showToast("¡Correo de recuperación enviado! Revisa tu bandeja de entrada o spam.", "success");
-      }
-    } catch(e) {
-      console.error("Error en recuperación:", e);
-      showToast("Error al procesar la solicitud.", "error");
-    }
-  } else {
+  if (!state.supabaseClient) {
     showToast("No hay conexión con Supabase.", "error");
-  }
-}
-
-async function submitNewPasswordRecovery() {
-  const newPass = document.getElementById('inputNewPasswordRecovery')?.value.trim();
-  if (!newPass || newPass.length < 6) {
-    return showToast("La contraseña debe tener al menos 6 caracteres.", "warning");
+    return;
   }
 
-  if (state.supabaseClient) {
-    try {
-      showToast("Actualizando contraseña...", "info");
+  try {
+    showToast("Enviando solicitud...", "info");
 
-      // Supabase toma automáticamente el token de la URL para autorizar el cambio
-      const { error } = await state.supabaseClient.auth.updateUser({
-        password: newPass
-      });
+    const redirectTo = `${window.location.origin}${window.location.pathname}`;
+    const { error } = await state.supabaseClient.auth.resetPasswordForEmail(
+      email.toLowerCase(),
+      { redirectTo }
+    );
 
-      if (error) {
-        showToast(`Error: ${error.message}`, "error");
-      } else {
-        showToast("¡Contraseña actualizada con éxito! Ahora inicia sesión.", "success");
-        
-        // Ocultamos el modal, limpiamos el token de la barra de direcciones y cerramos sesión por seguridad
-        document.getElementById('modalResetNewPass')?.classList.add('hidden');
-        window.history.replaceState({}, document.title, window.location.pathname);
-        
-        await state.supabaseClient.auth.signOut();
-      }
-    } catch(e) {
-      console.error("Error al actualizar pass:", e);
-      showToast("Ocurrió un error al actualizar la contraseña.", "error");
+    if (error) {
+      showToast(`Error: ${error.message}`, "error");
+    } else {
+      showToast(
+        "¡Correo de recuperación enviado! Revisa tu bandeja de entrada o spam.",
+        "success"
+      );
     }
+  } catch (e) {
+    console.error("Error en recuperación:", e);
+    showToast("Error al procesar la solicitud.", "error");
   }
 }
+
