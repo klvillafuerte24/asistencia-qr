@@ -72,47 +72,33 @@ function showToast(message, type = 'info') {
   }, 3500);
 } 
 
-// REEMPLAZAR EN app.js
-// REEMPLAZAR BLOQUE DOMContentLoaded EN app.js
-// REEMPLAZAR EN app.js
 window.addEventListener('DOMContentLoaded', async () => {
   initQR();
   loadStoredSettings();
   initSupabaseAutoConnect();
   checkUrlQueryParamsForQR();
 
-  const hash = window.location.hash;
+  // 1. Detectar si venimos del correo de recuperación
   const urlParams = new URLSearchParams(window.location.search);
-  const code = urlParams.get('code');
-  const isHashRecovery = hash && (hash.includes('type=recovery') || hash.includes('access_token'));
+  const isRecovery = urlParams.has('code') || window.location.hash.includes('type=recovery');
 
-  // Manejo de intercambio de token PKCE (?code=...) desde el cliente
-  if (code && state.supabaseClient) {
-    showToast("Validando token de recuperación...", "info");
-    const { data, error } = await state.supabaseClient.auth.exchangeCodeForSession(code);
-    if (!error && data?.session) {
-      // Limpiamos los parámetros de la URL para no reusar el código expirado
-      window.history.replaceState(null, null, window.location.pathname);
-      document.getElementById('modalResetNewPass')?.classList.remove('hidden');
-      setTimeout(() => document.getElementById('inputNewPasswordRecovery')?.focus(), 150);
-      return;
-    } else {
-      showToast("El enlace de recuperación caducó o es inválido.", "error");
-    }
+  if (isRecovery) {
+    // FRENO DE MANO: Si es recuperación, DETENEMOS el código aquí.
+    // No leemos el localStorage ni hacemos auto-login.
+    // Dejamos que Supabase procese el 'code' internamente y dispare el evento.
+    return; 
   }
 
-  // Si no es un flujo de recuperación, cargamos el usuario guardado normalmente
-  if (!isHashRecovery && !code) {
-    const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
-    if (savedUser) {
-      try {
-        state.currentUser = JSON.parse(savedUser);
-        await loadGroupsData();
-        finalizeLogin(!!localStorage.getItem('asistencia_user')); 
-      } catch(e) {
-        localStorage.removeItem('asistencia_user');
-        sessionStorage.removeItem('asistencia_user');
-      }
+  // 2. Si NO es recuperación, hacemos el flujo normal de auto-login
+  const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
+  if (savedUser) {
+    try {
+      state.currentUser = JSON.parse(savedUser);
+      await loadGroupsData();
+      finalizeLogin(!!localStorage.getItem('asistencia_user')); 
+    } catch(e) {
+      localStorage.removeItem('asistencia_user');
+      sessionStorage.removeItem('asistencia_user');
     }
   }
 });
@@ -195,16 +181,21 @@ function initSupabaseAutoConnect() {
     try {
       state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
       
-      // Escuchar eventos de autenticación
+      // Escuchar eventos mágicos de Supabase
       state.supabaseClient.auth.onAuthStateChange((event, session) => {
         if (event === 'PASSWORD_RECOVERY') {
-          // Mostramos el modal de cambiar contraseña
+          
+          // Asegurarnos de apagar la app principal y mostrar el login
+          document.getElementById('appHeader')?.classList.add('hidden');
+          document.getElementById('appMain')?.classList.add('hidden');
+          document.getElementById('view-login')?.classList.remove('hidden');
+          hideAllViews(); // Tu función que oculta las demás vistas
+          
+          // Mostrar el modal
           const modal = document.getElementById('modalResetNewPass');
           if (modal) {
             modal.classList.remove('hidden');
-            setTimeout(() => {
-              document.getElementById('inputNewPasswordRecovery')?.focus();
-            }, 100);
+            setTimeout(() => document.getElementById('inputNewPasswordRecovery')?.focus(), 200);
           }
         }
       });
@@ -226,7 +217,6 @@ function initSupabaseAutoConnect() {
     }
   }
 }
-
 function checkUrlQueryParamsForQR() {
   const urlParams = new URLSearchParams(window.location.search);
   const urlToken = urlParams.get('token');
@@ -2836,31 +2826,28 @@ async function requestPasswordRecovery() {
   }
 }
 
-// AGREGAR AL FINAL DE app.js
-// AGREGAR AL FINAL DE app.js
 async function submitNewPasswordRecovery() {
   const newPass = document.getElementById('inputNewPasswordRecovery')?.value.trim();
-
+  
   if (!newPass || newPass.length < 6) {
-    return showToast("La contraseña debe tener al menos 6 caracteres.", "warning");
-  }
-
-  if (!state.supabaseClient) {
-    return showToast("Error de conexión.", "error");
+    return showToast("La nueva contraseña debe tener al menos 6 caracteres.", "warning");
   }
 
   try {
-    showToast("Actualizando clave...", "info");
     const { error } = await state.supabaseClient.auth.updateUser({ password: newPass });
-
-    if (error) {
-      showToast(`Error: ${error.message}`, "error");
-    } else {
-      showToast("¡Contraseña actualizada con éxito! Inicia sesión.", "success");
-      document.getElementById('modalResetNewPass')?.classList.add('hidden');
-      document.getElementById('inputNewPasswordRecovery').value = '';
-    }
+    
+    if (error) throw error;
+    
+    showToast("¡Contraseña actualizada con éxito! Ya puedes iniciar sesión.", "success");
+    
+    // Ocultar modal y limpiar input
+    document.getElementById('modalResetNewPass')?.classList.add('hidden');
+    document.getElementById('inputNewPasswordRecovery').value = '';
+    
+    // Limpiar el ?code= de la URL para que no moleste si recargan la página
+    window.history.replaceState(null, null, window.location.pathname);
+    
   } catch (err) {
-    showToast("Ocurrió un error inesperado.", "error");
+    showToast("Error al actualizar la contraseña: " + err.message, "error");
   }
 }
