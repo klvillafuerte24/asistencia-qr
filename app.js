@@ -72,24 +72,43 @@ function showToast(message, type = 'info') {
   }, 3500);
 } 
 
+// REEMPLAZAR COMPLETAMENTE EN app.js
 window.addEventListener('DOMContentLoaded', async () => {
   initQR();
   loadStoredSettings();
-  initSupabaseAutoConnect();
+  initSupabaseAutoConnect(); // Esto inicializa Supabase en segundo plano
   checkUrlQueryParamsForQR();
 
-  // 1. Detectar si venimos del correo de recuperación
-  const urlParams = new URLSearchParams(window.location.search);
-  const isRecovery = urlParams.has('code') || window.location.hash.includes('type=recovery');
+  // 1. Detectamos cualquier rastro de recuperación en toda la URL
+  const url = window.location.href;
+  const isRecovery = url.includes('type=recovery') || url.includes('code=') || url.includes('access_token=');
 
   if (isRecovery) {
-    // FRENO DE MANO: Si es recuperación, DETENEMOS el código aquí.
-    // No leemos el localStorage ni hacemos auto-login.
-    // Dejamos que Supabase procese el 'code' internamente y dispare el evento.
+    // APERTURA FORZADA DEL MODAL
+    console.log("Recuperación detectada. Abriendo modal manualmente...");
+    
+    // Nos aseguramos de ocultar todo y dejar solo la vista base del login
+    document.getElementById('appHeader')?.classList.add('hidden');
+    document.getElementById('appMain')?.classList.add('hidden');
+    document.getElementById('view-login')?.classList.remove('hidden');
+    
+    // Función que ya tienes para ocultar paneles internos
+    hideAllViews(); 
+    
+    // Quitamos la clase 'hidden' del modal nosotros mismos
+    const modal = document.getElementById('modalResetNewPass');
+    if (modal) {
+      modal.classList.remove('hidden');
+      setTimeout(() => {
+        document.getElementById('inputNewPasswordRecovery')?.focus();
+      }, 300);
+    }
+    
+    // El freno de mano: Detenemos el código aquí para no hacer auto-login
     return; 
   }
 
-  // 2. Si NO es recuperación, hacemos el flujo normal de auto-login
+  // 2. Si NO es recuperación, hacemos el flujo normal
   const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
   if (savedUser) {
     try {
@@ -102,7 +121,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
   }
 });
-
 function finalizeLogin(saveToStorage = false) {
   if (!state.currentUser) return;
 
