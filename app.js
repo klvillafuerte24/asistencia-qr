@@ -78,6 +78,14 @@ window.addEventListener('DOMContentLoaded', async () => {
   loadStoredSettings();
   initSupabaseAutoConnect();
   checkUrlQueryParamsForQR();
+
+  // FIX: Detectar si Supabase mandó un token de recuperación en la URL (#access_token...&type=recovery)
+  const hash = window.location.hash;
+  if (hash && hash.includes('type=recovery')) {
+    const modalNewPass = document.getElementById('modalResetNewPass');
+    if (modalNewPass) modalNewPass.classList.remove('hidden');
+    return; // Detenemos el login normal para que cambie la contraseña primero
+  }
   
   // FIX: Busca en localStorage PRIMERO, si no, busca en sessionStorage
   const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
@@ -2781,5 +2789,36 @@ async function requestPasswordRecovery() {
     }
   } else {
     showToast("No hay conexión con Supabase.", "error");
+  }
+}
+
+async function submitNewPasswordRecovery() {
+  const newPass = document.getElementById('inputNewPasswordRecovery')?.value.trim();
+  if (!newPass || newPass.length < 6) {
+    return showToast("La contraseña debe tener al menos 6 caracteres.", "warning");
+  }
+
+  if (state.supabaseClient) {
+    try {
+      showToast("Actualizando contraseña...", "info");
+
+      // Supabase actualiza la contraseña del usuario que viene autenticado por el enlace del correo
+      const { error } = await state.supabaseClient.auth.updateUser({
+        password: newPass
+      });
+
+      if (error) {
+        showToast(`Error: ${error.message}`, "error");
+      } else {
+        showToast("¡Contraseña actualizada con éxito! Inicia sesión.", "success");
+        
+        // Ocultamos el modal y limpiamos la URL
+        document.getElementById('modalResetNewPass')?.classList.add('hidden');
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    } catch(e) {
+      console.error("Error al actualizar pass:", e);
+      showToast("Ocurrió un error al actualizar la contraseña.", "error");
+    }
   }
 }
