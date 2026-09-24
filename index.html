@@ -84,6 +84,28 @@
         </nav>
 
         <div class="flex items-center space-x-2">
+          <!-- Agregar dentro de <header id="appHeader">, junto al botón de Cerrar Sesión -->
+        <div class="flex items-center space-x-2">
+          
+          <!-- BOTÓN DE AYUDA (NUEVO) -->
+          <button onclick="openRoleHelpModal()" class="w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition active:scale-95 shadow-sm" title="Ayuda e Instrucciones">
+            <i class="fa-solid fa-circle-question text-lg"></i>
+          </button>
+
+          <button id="btnConfigUbicacion" onclick="toggleGpsModal(true)" class="w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition active:scale-95 hidden" title="Configurar Ubicación del Salón">
+            <i class="fa-solid fa-map-location-dot text-sm"></i>
+          </button>
+          
+          <div id="userProfileBadge" class="hidden sm:flex items-center space-x-2 bg-white/20 px-3 py-1.5 rounded-2xl border border-white/20 text-xs font-bold">
+            <i class="fa-solid fa-circle-user text-peach-200 text-sm"></i>
+            <span id="txtProfileName">Usuario</span>
+          </div>
+
+          <button onclick="logout()" class="w-10 h-10 rounded-2xl bg-sangria-500/80 hover:bg-sangria-600 border border-white/20 text-white flex items-center justify-center transition active:scale-95" title="Cerrar Sesión">
+            <i class="fa-solid fa-right-from-bracket text-sm"></i>
+          </button>
+        </div>
+
           <button id="btnConfigUbicacion" onclick="toggleGpsModal(true)" class="w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition active:scale-95 hidden" title="Configurar Ubicación del Salón">
             <i class="fa-solid fa-location-dot text-sm"></i>
           </button>
@@ -862,5 +884,112 @@
 
   <!-- Vinculación de tu Javascript local con toda la lógica y Supabase -->
   <script src="app.js"></script>
+
+  <!-- MODAL DE AYUDA: PROFESOR -->
+  <div id="modalHelpTeacher" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-cream-200 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center pb-2 border-b border-cream-200 sticky top-0 bg-white z-10">
+        <h3 class="font-display font-bold text-lg text-slate-900 flex items-center space-x-2">
+          <i class="fa-solid fa-chalkboard-user text-cornflower-500"></i>
+          <span>Guía del Profesor</span>
+        </h3>
+        <button onclick="closeRoleHelpModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-xl"></i></button>
+      </div>
+
+      <div class="space-y-4 text-sm text-slate-700">
+        <div class="bg-cornflower-50 border-l-4 border-cornflower-500 p-3 rounded-r-xl">
+          <p class="font-bold text-cornflower-900 mb-1">1. Antes de iniciar la clase</p>
+          <p class="text-xs">Asegúrate de configurar la <b>Ubicación del Salón</b> dando clic en el icono del mapa 📍 en la esquina superior derecha. Solo debes hacerlo una vez por aula.</p>
+        </div>
+
+        <div class="space-y-2">
+          <p class="font-bold text-slate-900"><i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1"></i> ¿A todos los alumnos les falla el GPS?</p>
+          <p class="text-xs bg-cream-50 p-2.5 rounded-xl border border-cream-200">Esto significa que la ubicación del salón quedó mal configurada. Detén la clase, abre el mapa 📍 en la esquina superior derecha, ajusta el punto rojo sobre tu salón, aumenta el radio permitido a 50 o 100 metros y vuelve a iniciar el pase de lista.</p>
+        </div>
+
+        <div class="space-y-2">
+          <p class="font-bold text-slate-900"><i class="fa-solid fa-qrcode text-cornflower-500 mr-1"></i> ¿Por qué el código cambia cada 60 segundos?</p>
+          <p class="text-xs bg-cream-50 p-2.5 rounded-xl border border-cream-200">Es una medida de seguridad (Anti-trampas). Evita que un alumno tome una foto al código y se la mande a un amigo en su casa. Sigue siendo la misma sesión, solo el candado cambia.</p>
+        </div>
+
+        <div class="space-y-2">
+          <p class="font-bold text-slate-900"><i class="fa-solid fa-user-check text-olive-500 mr-1"></i> Ajustes Manuales</p>
+          <p class="text-xs bg-cream-50 p-2.5 rounded-xl border border-cream-200">Si un alumno no tiene celular, batería o datos, puedes buscarlo en la tabla de abajo y presionar "Marcar Presente" manualmente. Esto ignora el candado del GPS.</p>
+        </div>
+      </div>
+      
+      <button onclick="closeRoleHelpModal()" class="w-full py-3 bg-cream-100 hover:bg-cream-200 text-slate-700 font-bold rounded-2xl text-xs transition mt-4">Entendido</button>
+    </div>
+  </div>
+
+  <!-- MODAL DE AYUDA: ALUMNO -->
+  <div id="modalHelpStudent" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-cream-200 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center pb-2 border-b border-cream-200 sticky top-0 bg-white z-10">
+        <h3 class="font-display font-bold text-lg text-slate-900 flex items-center space-x-2">
+          <i class="fa-solid fa-user-graduate text-olive-500"></i>
+          <span>Guía del Alumno</span>
+        </h3>
+        <button onclick="closeRoleHelpModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-xl"></i></button>
+      </div>
+
+      <div class="space-y-4 text-sm text-slate-700">
+        <div class="bg-olive-50 border-l-4 border-olive-500 p-3 rounded-r-xl">
+          <p class="font-bold text-olive-900 mb-1">Cómo registrar asistencia</p>
+          <ol class="list-decimal list-inside text-xs space-y-1">
+            <li>Espera a que el profesor inicie el pase de lista.</li>
+            <li>Concede permisos de <b>Ubicación (GPS)</b> a la página web.</li>
+            <li>Ingresa el código numérico que está proyectado o escanea el QR.</li>
+          </ol>
+        </div>
+
+        <div class="space-y-2">
+          <p class="font-bold text-slate-900"><i class="fa-solid fa-location-crosshairs text-sangria-500 mr-1"></i> Mi ubicación marca error o "Fuera de rango"</p>
+          <p class="text-xs bg-cream-50 p-2.5 rounded-xl border border-cream-200">Asegúrate de estar dentro del salón. Si sigues teniendo problemas, desconéctate de la red WiFi y usa tus datos móviles por un momento (suele reiniciar y mejorar la precisión del GPS del celular). No uses apps de simulación de ubicación, el sistema las detectará y te bloqueará.</p>
+        </div>
+
+        <div class="space-y-2">
+          <p class="font-bold text-slate-900"><i class="fa-solid fa-camera text-cornflower-500 mr-1"></i> La cámara no se abre o se ve negro</p>
+          <p class="text-xs bg-cream-50 p-2.5 rounded-xl border border-cream-200">Revisa que no hayas denegado los permisos de cámara en tu navegador. Si no puedes arreglarlo, no te preocupes: ignora la cámara y simplemente teclea manualmente el código de 4 dígitos que aparece junto al código QR.</p>
+        </div>
+      </div>
+      
+      <button onclick="closeRoleHelpModal()" class="w-full py-3 bg-cream-100 hover:bg-cream-200 text-slate-700 font-bold rounded-2xl text-xs transition mt-4">Entendido</button>
+    </div>
+  </div>
+
 </body>
 </html>
+<!-- MODAL DE GUÍA PARA REACTIVAR CÁMARA -->
+  <div id="modalCameraGuide" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-cream-200 text-center">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl">
+        <i class="fa-solid fa-video-slash"></i>
+      </div>
+      
+      <div>
+        <h3 class="font-display font-bold text-base text-slate-900">Permiso de Cámara Denegado</h3>
+        <p class="text-xs text-slate-500 mt-1">El navegador bloqueó la cámara. Sigue estos pasos para habilitarla:</p>
+      </div>
+
+      <div class="text-left bg-cream-50 p-3.5 rounded-2xl border border-cream-200 space-y-2 text-xs">
+        <p class="font-bold text-slate-800 border-b border-cream-200 pb-1">En Chrome / Android / Safari:</p>
+        <ol class="list-decimal list-inside space-y-1 text-slate-600 font-medium text-[11px]">
+          <li>Toca el icono del <b>candado 🔒 o ajustes</b> junto a la dirección web (arriba).</li>
+          <li>Selecciona <b>Permisos del sitio</b> o <b>Cámara</b>.</li>
+          <li>Cambia la opción a <b>Permitir</b>.</li>
+          <li>Recarga la página.</li>
+        </ol>
+      </div>
+
+      <div class="pt-2 space-y-2">
+        <button onclick="location.reload()" class="w-full py-3 bg-cornflower-600 hover:bg-cornflower-700 text-white font-bold rounded-2xl text-xs transition shadow-pill flex items-center justify-center space-x-2">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>Ya lo cambié, recargar página</span>
+        </button>
+        <button onclick="closeCameraGuide()" class="w-full py-2.5 bg-cream-100 text-slate-600 font-bold rounded-2xl text-xs">
+          Usar código manual (sin cámara)
+        </button>
+      </div>
+    </div>
+  </div>

@@ -2117,6 +2117,7 @@ function saveSchoolGpsSettings() {
 
 let html5QrScanner = null;
 
+// REEMPLAZAR EN app.js
 function openQrScannerModal() {
   document.getElementById('modalQrScanner')?.classList.remove('hidden');
 
@@ -2131,7 +2132,6 @@ function openQrScannerModal() {
         fps: 10,
         qrbox: { width: 220, height: 220 }
       },
-     // REEMPLAZAR DENTRO DE openQrScannerModal() en app.js
       (decodedText) => {
         closeQrScannerModal();
         try {
@@ -2142,22 +2142,8 @@ function openQrScannerModal() {
           if (token && grupo) {
             state.selectedGroupId = grupo;
             state.sessionToken = token;
-            
-            showToast("QR detectado. Comprobando tu GPS...", "info");
-            
-            // Forzar renderizado para mostrar la vista de asistencia activa
+            showToast("Código QR leído con éxito. Procesa tu asistencia.", "success");
             renderStudentPortal();
-            
-            // Disparar validación GPS inmediatamente
-            verifyStudentLocation({ showToastOnError: true }).then(isValid => {
-                if(isValid) {
-                    showToast("GPS válido. Ingresa el PIN de 4 dígitos.", "success");
-                    // Enfocar automáticamente el input del PIN para ahorrarle clicks al usuario
-                    setTimeout(() => {
-                        document.getElementById('inputAttendanceCode')?.focus();
-                    }, 300);
-                }
-            });
           } else {
             showToast("El código QR escaneado no pertenece a una clase válida.", "warning");
           }
@@ -2165,13 +2151,26 @@ function openQrScannerModal() {
           showToast("Código QR no válido.", "error");
         }
       },
-      () => {}
+      (errorMessage) => {
+        // Ignorar errores de búsqueda continua de QR
+      }
     ).catch(err => {
       console.error("Error iniciando cámara:", err);
-      showToast("No se pudo acceder a la cámara. Revisa los permisos de tu dispositivo.", "error");
       closeQrScannerModal();
+      
+      // Si el permiso fue denegado por el navegador
+      showCameraPermissionGuide();
     });
   }
+}
+
+function showCameraPermissionGuide() {
+  const guideModal = document.getElementById('modalCameraGuide');
+  if (guideModal) guideModal.classList.remove('hidden');
+}
+
+function closeCameraGuide() {
+  document.getElementById('modalCameraGuide')?.classList.add('hidden');
 }
 
 function closeQrScannerModal() {
@@ -2450,4 +2449,22 @@ async function detectCurrentLocationForMap() {
   } catch (error) {
     showToast(getGeolocationErrorMessage(error), "error");
   }
+}
+// --- FUNCIONES DE AYUDA (FAQS) ---
+
+// Determina qué modal abrir basándose en el rol del usuario logueado
+function openRoleHelpModal() {
+  if (!state.currentUser) return; // Si no hay usuario, no hace nada
+
+  if (state.currentUser.role === 'profesor') {
+    document.getElementById('modalHelpTeacher')?.classList.remove('hidden');
+  } else if (state.currentUser.role === 'alumno') {
+    document.getElementById('modalHelpStudent')?.classList.remove('hidden');
+  }
+}
+
+// Cierra ambos modales para evitar cruces
+function closeRoleHelpModal() {
+  document.getElementById('modalHelpTeacher')?.classList.add('hidden');
+  document.getElementById('modalHelpStudent')?.classList.add('hidden');
 }
