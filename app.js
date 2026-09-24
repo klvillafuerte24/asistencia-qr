@@ -38,10 +38,13 @@ const state = {
     accuracyM: null,
     checkedAt: null
   },
+  currentReport: { sessions: [], attendances: [] },
 
   supabaseClient: null,
   groups: [],
   allSystemStudents: []
+
+  
 };
 
 function showToast(message, type = 'info') {
@@ -860,16 +863,36 @@ async function renderReports() {
   const mHeader = document.getElementById('tblMatrixHeader');
   const mBody = document.getElementById('tblMatrixBody');
 
+  // Guardamos en memoria para el Excel
+  state.currentReport.sessions = dbSessions;
+  state.currentReport.attendances = dbAttendances;
+
   if (mHeader && mBody) {
     mHeader.innerHTML = '';
     mBody.innerHTML = '';
     let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 w-10 text-center">#</th><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
     
-    // Mostramos las sesiones en orden cronológico en la matriz
     const chronologicalSessions = [...dbSessions].reverse();
+    
+    // Contamos cuántas clases hubo cada día para saber si ponemos la hora
+    const dateCounts = {};
     chronologicalSessions.forEach(s => {
-      const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
-      headerRow += `<th class="p-3.5 text-center font-mono">${dtStr}</th>`;
+      const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: '2-digit', day: '2-digit' });
+      dateCounts[dtStr] = (dateCounts[dtStr] || 0) + 1;
+    });
+
+    chronologicalSessions.forEach(s => {
+      const d = new Date(s.fecha || s.creado_en);
+      const dtStr = d.toLocaleDateString([], { month: '2-digit', day: '2-digit' });
+      let headerText = dtStr;
+      
+      // Si hubo más de una sesión ese día, le agregamos la hora a la cabecera
+      if (dateCounts[dtStr] > 1) {
+         const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+         headerText = `${dtStr}<br><span class="text-[9px] text-slate-400">${timeStr}</span>`;
+      }
+      
+      headerRow += `<th class="p-3.5 text-center font-mono leading-tight">${headerText}</th>`;
     });
     headerRow += `<th class="p-3.5 text-center rounded-r-xl">%</th></tr>`;
     mHeader.innerHTML = headerRow;
@@ -2638,49 +2661,99 @@ async function deleteSelectedSessions() {
   }
 }
 
-function exportCSVMatrix() {
+function downloadCSV(type) {
   const grp = (state.groups || []).find(g => g.id === state.reportGroupId);
-  if (!grp) return showToast("No hay materia seleccionada para exportar.", "warning");
+  if (!grp) return showToast("No hay materia seleccionada.", "warning");
 
-  // Capturamos las filas de la tabla "Matriz Diaria" que ya está renderizada en pantalla
-  const headerRow = document.querySelector('#tblMatrixHeader tr');
-  const bodyRows = document.querySelectorAll('#tblMatrixBody tr');
+  const dbSessions = state.currentReport?.sessions || [];
+  const dbAttendances = state.currentReport?.attendances || [];
+  const totalSessions = dbSessions.length;
 
-  if (!headerRow || bodyRows.length === 0) return showToast("No hay datos en la matriz para exportar.", "warning");
+  let csvContent = "\uFEFF"; // Obliga a Excel a leer acentos y eñes
+  const cleanMateriaName = grp.materia.replace(/[^a-z0-9]/gi, '_');
+  let fileName = `${grp.grupo}.csv`;
 
-  // Codificación para que Excel reconozca tildes y eñes
-  let csvContent = "\uFEFF"; 
+  // Helper para que no se rompan las comas en los nombres de alumnos
+  const escapeCSV = (str) => `"${String(str).replace(/"/g, '""')}"`;
 
-  // Función para limpiar celdas (quitar los emojis ✔️ y ❌ y poner Presente/Falta)
-  const parseCell = (cellText) => {
-    let text = cellText.trim();
-    if (text === '✔️') text = 'Presente';
-    if (text === '❌') text = 'Falta';
-    return `"${text.replace(/"/g, '""')}"`; // Escapar comillas dobles
-  };
+  if (type === 'acumulado') {
+    fileName = `ResumenAcumulado_${cleanMateriaName}_${fileName}`;
+    csvContent += "No.,Alumno,Matricula,Clases Totales,Asistencias,Faltas,Porcentaje Global\r\n";
 
-  const parseRow = (row) => Array.from(row.cells).map(c => parseCell(c.innerText)).join(',');
-
-  // Extraer cabeceras
-  csvContent += parseRow(headerRow) + "\r\n";
-
-  // Extraer alumnos
-  bodyRows.forEach(row => {
-    // Evitamos exportar la fila de "Sin alumnos registrados"
-    if (row.cells.length > 1) {
-      csvContent += parseRow(row) + "\r\n";
+    if (!grp.alumnos || grp.alumnos.length === 0) {
+      csvContent += "Sin alumnos registrados\r\n";
+    } else {
+      const sortedAlumnos = sortStudentsAlphabetically(grp.alumnos);
+      sortedAlumnos.forEach((st, idx) => {
+        const studentAtt = dbAttendances.filter(a => a.alumno_id === st.id && dbSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente').length;
+        const studentFaltas = Math.max(0, totalSessions - studentAtt);
+        const pct = totalSessions > 0 ? Math.round((studentAtt / totalSessions) * 100) : 100;
+        
+        csvContent += `${idx + 1},${escapeCSV(st.nombre)},${escapeCSV(st.matricula)},${totalSessions},${studentAtt},${studentFaltas},${pct}%\r\n`;
+      });
     }
-  });
+  } 
+  
+  else if (type === 'matriz') {
+    fileName = `PaseDeLista_${cleanMateriaName}_${fileName}`;
+    const chronologicalSessions = [...dbSessions].reverse();
+    
+    // Contamos fechas para saber a cuáles agregarles la hora
+    const dateCounts = {};
+    chronologicalSessions.forEach(s => {
+      const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: '2-digit', day: '2-digit' });
+      dateCounts[dtStr] = (dateCounts[dtStr] || 0) + 1;
+    });
 
-  // Crear archivo y forzar descarga
+    let headerRow = ["No.", "Alumno", "Matricula"];
+    chronologicalSessions.forEach(s => {
+      const d = new Date(s.fecha || s.creado_en);
+      const dtStr = d.toLocaleDateString([], { month: '2-digit', day: '2-digit' });
+      let colName = dtStr;
+      
+      // Magia: Si hay dos clases el mismo día, añade la hora a la celda de Excel
+      if (dateCounts[dtStr] > 1) {
+        colName = `${dtStr} (${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+      }
+      headerRow.push(colName);
+    });
+    headerRow.push("% Asistencia");
+    
+    csvContent += headerRow.map(escapeCSV).join(',') + "\r\n";
+
+    if (!grp.alumnos || grp.alumnos.length === 0) {
+      csvContent += "Sin alumnos registrados\r\n";
+    } else {
+      const sortedAlumnos = sortStudentsAlphabetically(grp.alumnos);
+      sortedAlumnos.forEach((st, idx) => {
+        let row = [idx + 1, st.nombre, st.matricula];
+        let attCount = 0;
+
+        chronologicalSessions.forEach(s => {
+          const hasAtt = dbAttendances.some(a => a.sesion_id === s.id && a.alumno_id === st.id && a.estado === 'presente');
+          if (hasAtt) attCount++;
+          // Escribimos explícitamente "Presente" o "Falta" para que sea útil en Excel
+          row.push(hasAtt ? 'Presente' : 'Falta');
+        });
+
+        const pct = totalSessions > 0 ? Math.round((attCount / totalSessions) * 100) : 100;
+        row.push(`${pct}%`);
+        
+        csvContent += row.map(escapeCSV).join(',') + "\r\n";
+      });
+    }
+  }
+
+  // Ejecutar descarga
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  
-  const cleanMateriaName = grp.materia.replace(/[^a-z0-9]/gi, '_');
   link.setAttribute("href", url);
-  link.setAttribute("download", `Reporte_Asistencia_${cleanMateriaName}_${grp.grupo}.csv`);
+  link.setAttribute("download", fileName);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  
+  // Cerrar modal
+  document.getElementById('modalExportOpciones')?.classList.add('hidden');
 }

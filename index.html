@@ -614,7 +614,7 @@
         <h4 id="lblSelectedReportMateria" class="font-display font-bold text-xl text-slate-900">Materia Seleccionada</h4>
         <p class="text-xs text-slate-500">Porcentajes acumulados y registro día por día.</p>
       </div>
-      <button onclick="exportCSVMatrix()" class="px-4 py-2 bg-cornflower-600 hover:bg-cornflower-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-sm">
+      <button onclick="document.getElementById('modalExportOpciones').classList.remove('hidden')" class="px-4 py-2 bg-cornflower-600 hover:bg-cornflower-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-sm">
         <i class="fa-solid fa-file-excel"></i>
         <span>Exportar Excel (CSV)</span>
       </button>
@@ -891,6 +891,34 @@
   </div>
 
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+
+  <!-- MODAL: OPCIONES DE EXPORTACIÓN -->
+  <div id="modalExportOpciones" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-cream-200">
+      <div class="flex justify-between items-center pb-2 border-b border-cream-200">
+        <h3 class="font-display font-bold text-sm text-slate-900">Opciones de Exportación</h3>
+        <button onclick="document.getElementById('modalExportOpciones').classList.add('hidden')" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="text-xs text-slate-500">¿Qué formato de lista deseas descargar?</p>
+      
+      <div class="space-y-2">
+        <button onclick="downloadCSV('matriz')" class="w-full py-3.5 bg-cornflower-50 hover:bg-cornflower-100 text-cornflower-700 font-bold rounded-2xl text-xs border border-cornflower-200 transition text-left px-4 flex items-center space-x-3">
+          <i class="fa-solid fa-table-cells text-lg"></i>
+          <div>
+            <span class="block">Matriz Diaria (Pase de Lista)</span>
+            <span class="font-normal text-[10px] text-cornflower-600/80">Alumnos en filas, fechas en columnas</span>
+          </div>
+        </button>
+        <button onclick="downloadCSV('acumulado')" class="w-full py-3.5 bg-cream-50 hover:bg-cream-100 text-slate-700 font-bold rounded-2xl text-xs border border-cream-200 transition text-left px-4 flex items-center space-x-3">
+          <i class="fa-solid fa-chart-pie text-lg"></i>
+          <div>
+            <span class="block">Resumen Acumulado</span>
+            <span class="font-normal text-[10px] text-slate-500">Total de asistencias, faltas y porcentajes</span>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Vinculación de tu Javascript local con toda la lógica y Supabase -->
   <script src="app.js"></script>
