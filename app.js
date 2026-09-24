@@ -2757,3 +2757,24 @@ function downloadCSV(type) {
   // Cerrar modal
   document.getElementById('modalExportOpciones')?.classList.add('hidden');
 }
+
+async function requestPasswordRecovery() {
+  const emailInput = prompt("Ingresa tu correo electrónico registrado para enviarte las instrucciones:");
+  if (!emailInput) return;
+
+  if (state.supabaseClient) {
+    try {
+      const { error } = await state.supabaseClient.auth.resetPasswordForEmail(emailInput.trim(), {
+        redirectTo: window.location.href, // Te regresa a la app para cambiarla
+      });
+
+      if (error) {
+        showToast(`Error: ${error.message}`, "error");
+      } else {
+        showToast("¡Correo de recuperación enviado! Revisa tu bandeja.", "success");
+      }
+    } catch(e) {
+      showToast("Error al procesar la solicitud.", "error");
+    }
+  }
+}
