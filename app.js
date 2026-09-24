@@ -864,23 +864,32 @@ async function renderReports() {
     }
   }
 
+ // --- REEMPLAZAR ESTA PARTE AL FINAL DE renderReports() ---
+  // Resetear el contador de selecciones al cargar la tabla
+  const masterChk = document.getElementById('chkSelectAllSessions');
+  if (masterChk) masterChk.checked = false;
+  updateSelectedCount();
+
   const sessBody = document.getElementById('tblSessionsManageBody');
   if (sessBody) {
     sessBody.innerHTML = '';
     if (dbSessions.length === 0) {
-      sessBody.innerHTML = `<tr><td colspan="4" class="p-3 text-center text-slate-400">Sin sesiones registradas en esta materia.</td></tr>`;
+      sessBody.innerHTML = `<tr><td colspan="5" class="p-3 text-center text-slate-400 font-medium">Sin sesiones registradas en esta materia.</td></tr>`;
     } else {
       dbSessions.forEach(s => {
         const dtStr = new Date(s.fecha || s.creado_en).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
         const tr = document.createElement('tr');
         tr.className = "hover:bg-cream-50 transition";
         tr.innerHTML = `
+          <td class="p-3 text-center border-r border-cream-100">
+            <input type="checkbox" value="${s.id}" onclick="toggleSingleSession()" class="chk-session w-4 h-4 rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500 cursor-pointer transition">
+          </td>
           <td class="p-3 font-mono text-slate-700">${dtStr}</td>
           <td class="p-3 font-mono font-bold text-cornflower-700">${s.token_qr}</td>
           <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700' : 'bg-slate-100 text-slate-600'}">${s.estado}</span></td>
           <td class="p-3 text-right">
-            <button onclick="deleteSessionFromSupabase('${s.id}')" class="px-3 py-1 bg-sangria-100 hover:bg-sangria-200 text-sangria-700 font-bold rounded-lg text-xs transition">
-              <i class="fa-solid fa-trash-can mr-1"></i> Eliminar
+            <button onclick="deleteSessionFromSupabase('${s.id}')" class="px-3 py-1 bg-sangria-50 hover:bg-sangria-100 text-sangria-600 font-bold border border-sangria-200 rounded-lg text-[11px] transition">
+              <i class="fa-solid fa-trash-can mr-1"></i> Borrar
             </button>
           </td>
         `;
@@ -889,6 +898,7 @@ async function renderReports() {
     }
   }
 }
+
 
 function updateHeroGroupCodeDisplay() {
   const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);

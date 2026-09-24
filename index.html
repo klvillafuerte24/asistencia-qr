@@ -658,14 +658,30 @@
 
 
     <div id="secReportSesiones" class="hidden">
+      <!-- BARRA DE ACCIÓN MASIVA -->
+      <div class="flex items-center justify-between mb-3 bg-white p-3 rounded-2xl border border-cream-200 shadow-sm">
+        <div class="text-xs font-bold text-slate-500 flex items-center space-x-2">
+          <span id="lblSelectedCount" class="bg-cornflower-100 text-cornflower-700 px-2 py-1 rounded-md text-sm">0</span>
+          <span>sesiones seleccionadas</span>
+        </div>
+        <button id="btnDeleteSelected" onclick="deleteSelectedSessions()" class="px-4 py-2 bg-sangria-500 hover:bg-sangria-600 text-white font-bold rounded-xl text-xs transition shadow-pill flex items-center space-x-2 hidden">
+          <i class="fa-solid fa-trash-can"></i>
+          <span>Eliminar Seleccionadas</span>
+        </button>
+      </div>
+
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
           <thead>
             <tr class="bg-cream-100 text-slate-600 font-bold border-b border-cream-200">
-              <th class="p-3.5 rounded-l-xl">FECHA / HORA</th>
+              <!-- NUEVO CHECKBOX MAESTRO -->
+              <th class="p-3.5 rounded-l-xl w-12 text-center">
+                <input type="checkbox" id="chkSelectAllSessions" onclick="toggleAllSessions(this)" class="w-4 h-4 rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500 cursor-pointer transition">
+              </th>
+              <th class="p-3.5">FECHA / HORA</th>
               <th class="p-3.5">CÓDIGO QR</th>
               <th class="p-3.5">ESTADO</th>
-              <th class="p-3.5 text-right rounded-r-xl">ACCIONES</th>
+              <th class="p-3.5 text-right rounded-r-xl">ACCIÓN INDIVIDUAL</th>
             </tr>
           </thead>
           <tbody id="tblSessionsManageBody" class="divide-y divide-cream-100"></tbody>
