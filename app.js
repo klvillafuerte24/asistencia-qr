@@ -810,11 +810,11 @@ async function renderReports() {
   let dbAttendances = [];
 
   if (state.supabaseClient) {
-    const { data: sData } = await state.supabaseClient
+    const { data: sData, error: sErr } = await state.supabaseClient
       .from('sesiones')
       .select('*')
       .eq('grupo_id', grp.id)
-      .order('fecha', { ascending: true });
+      .order('fecha', { ascending: false });
 
     const { data: aData } = await state.supabaseClient.from('asistencias').select('*');
     dbSessions = sData || [];
@@ -823,6 +823,7 @@ async function renderReports() {
 
   const totalSessions = dbSessions.length;
 
+  // 1. RENDER ACUMULADO
   if (!grp.alumnos || grp.alumnos.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400">No hay alumnos inscritos en este grupo.</td></tr>`;
   } else {
@@ -855,6 +856,7 @@ async function renderReports() {
     });
   }
 
+  // 2. RENDER MATRIZ DIARIA
   const mHeader = document.getElementById('tblMatrixHeader');
   const mBody = document.getElementById('tblMatrixBody');
 
@@ -862,7 +864,10 @@ async function renderReports() {
     mHeader.innerHTML = '';
     mBody.innerHTML = '';
     let headerRow = `<tr class="border-b border-cream-200"><th class="p-3.5 w-10 text-center">#</th><th class="p-3.5 rounded-l-xl">Alumno</th><th class="p-3.5">Matrícula</th>`;
-    dbSessions.forEach(s => {
+    
+    // Mostramos las sesiones en orden cronológico en la matriz
+    const chronologicalSessions = [...dbSessions].reverse();
+    chronologicalSessions.forEach(s => {
       const dtStr = new Date(s.fecha || s.creado_en).toLocaleDateString([], { month: 'numeric', day: 'numeric' });
       headerRow += `<th class="p-3.5 text-center font-mono">${dtStr}</th>`;
     });
@@ -870,14 +875,14 @@ async function renderReports() {
     mHeader.innerHTML = headerRow;
 
     if (!grp.alumnos || grp.alumnos.length === 0) {
-      mBody.innerHTML = `<tr><td colspan="${dbSessions.length + 4}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
+      mBody.innerHTML = `<tr><td colspan="${chronologicalSessions.length + 4}" class="p-4 text-center text-slate-400">Sin alumnos registrados.</td></tr>`;
     } else {
       const sortedMatrixAlumnos = sortStudentsAlphabetically(grp.alumnos);
       sortedMatrixAlumnos.forEach((st, idx) => {
         let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
         let attCount = 0;
 
-        dbSessions.forEach(s => {
+        chronologicalSessions.forEach(s => {
           const hasAtt = dbAttendances.some(a => a.sesion_id === s.id && a.alumno_id === st.id && a.estado === 'presente');
           if (hasAtt) attCount++;
           tr += `<td class="p-3 text-center text-sm">${hasAtt ? '✔️' : '❌'}</td>`;
@@ -890,12 +895,10 @@ async function renderReports() {
     }
   }
 
- // --- REEMPLAZAR ESTA PARTE AL FINAL DE renderReports() ---
-  // Resetear el contador de selecciones al cargar la tabla
-  // RESET Y RENDER DE SESIONES
+  // 3. RENDER SUB-TABLA DE GESTIONAR SESIONES
   const masterChk = document.getElementById('chkSelectAllSessions');
   if (masterChk) masterChk.checked = false;
-  updateSelectedCount();
+  if (typeof updateSelectedCount === 'function') updateSelectedCount();
 
   const sessBody = document.getElementById('tblSessionsManageBody');
   if (sessBody) {
@@ -2021,7 +2024,7 @@ async function completeStudentRegistration(st, isSuspect) {
   renderLiveList();
 }
 
-function switchReportSubTab(sub) {
+async function switchReportSubTab(sub) {
   document.getElementById('secReportAcumulado')?.classList.add('hidden');
   document.getElementById('secReportMatriz')?.classList.add('hidden');
   document.getElementById('secReportSesiones')?.classList.add('hidden');
@@ -2030,23 +2033,23 @@ function switchReportSubTab(sub) {
   const btnMa = document.getElementById('btnSubReportMatriz');
   const btnSe = document.getElementById('btnSubReportSesiones');
 
-  if (btnAc) btnAc.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
-  if (btnMa) btnMa.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
-  if (btnSe) btnSe.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition";
+  if (btnAc) btnAc.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition font-bold text-xs";
+  if (btnMa) btnMa.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition font-bold text-xs";
+  if (btnSe) btnSe.className = "px-4 py-2 text-slate-500 hover:text-slate-800 rounded-xl transition font-bold text-xs";
 
   if (sub === 'acumulado') {
     document.getElementById('secReportAcumulado')?.classList.remove('hidden');
-    if (btnAc) btnAc.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+    if (btnAc) btnAc.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold text-xs";
   } else if (sub === 'matriz') {
     document.getElementById('secReportMatriz')?.classList.remove('hidden');
-    if (btnMa) btnMa.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+    if (btnMa) btnMa.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold text-xs";
   } else if (sub === 'sesiones') {
     document.getElementById('secReportSesiones')?.classList.remove('hidden');
-    if (btnSe) btnSe.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold";
+    if (btnSe) btnSe.className = "px-4 py-2 bg-cornflower-100 text-cornflower-700 rounded-xl transition font-bold text-xs";
   }
 
-  // Renders de actualización al cambiar de sub-pestaña
-  renderReports();
+  // Refresca la vista y fuerza la carga de sesiones
+  await renderReports();
 }
 
 async function deleteGroupFromSupabase(groupId, groupName) {
