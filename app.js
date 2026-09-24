@@ -72,43 +72,23 @@ function showToast(message, type = 'info') {
   }, 3500);
 } 
 
-// REEMPLAZAR COMPLETAMENTE EN app.js
 window.addEventListener('DOMContentLoaded', async () => {
   initQR();
   loadStoredSettings();
-  initSupabaseAutoConnect(); // Esto inicializa Supabase en segundo plano
+  initSupabaseAutoConnect();
   checkUrlQueryParamsForQR();
 
-  // 1. Detectamos cualquier rastro de recuperación en toda la URL
+  // Detección infalible: Busca el token 'code' de Supabase v2
   const url = window.location.href;
-  const isRecovery = url.includes('type=recovery') || url.includes('code=') || url.includes('access_token=');
+  const isRecoveryFlow = url.includes('code=') || url.includes('access_token=');
 
-  if (isRecovery) {
-    // APERTURA FORZADA DEL MODAL
-    console.log("Recuperación detectada. Abriendo modal manualmente...");
-    
-    // Nos aseguramos de ocultar todo y dejar solo la vista base del login
-    document.getElementById('appHeader')?.classList.add('hidden');
-    document.getElementById('appMain')?.classList.add('hidden');
-    document.getElementById('view-login')?.classList.remove('hidden');
-    
-    // Función que ya tienes para ocultar paneles internos
-    hideAllViews(); 
-    
-    // Quitamos la clase 'hidden' del modal nosotros mismos
-    const modal = document.getElementById('modalResetNewPass');
-    if (modal) {
-      modal.classList.remove('hidden');
-      setTimeout(() => {
-        document.getElementById('inputNewPasswordRecovery')?.focus();
-      }, 300);
-    }
-    
-    // El freno de mano: Detenemos el código aquí para no hacer auto-login
+  if (isRecoveryFlow) {
+    // Si hay un código, detenemos la carga normal del dashboard. 
+    // Supabase procesará el código en segundo plano.
     return; 
   }
 
-  // 2. Si NO es recuperación, hacemos el flujo normal
+  // Si NO hay código, cargamos la sesión guardada normalmente
   const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
   if (savedUser) {
     try {
@@ -121,6 +101,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
   }
 });
+
 function finalizeLogin(saveToStorage = false) {
   if (!state.currentUser) return;
 
@@ -199,17 +180,24 @@ function initSupabaseAutoConnect() {
     try {
       state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
       
-      // Escuchar eventos mágicos de Supabase
+      // ESCUCHADOR MAESTRO A PRUEBA DE FALLOS
       state.supabaseClient.auth.onAuthStateChange((event, session) => {
-        if (event === 'PASSWORD_RECOVERY') {
+        const url = window.location.href;
+        const isRecoveryFlow = url.includes('code=') || url.includes('access_token=');
+
+        // Si venimos del correo Y Supabase ya validó la sesión temporal:
+        if (isRecoveryFlow && session) {
           
-          // Asegurarnos de apagar la app principal y mostrar el login
+          // 1. Limpiamos la URL para evitar que el modal reaparezca si recargas la página
+          window.history.replaceState(null, null, window.location.pathname);
+          
+          // 2. Nos aseguramos de ocultar la app y mostrar la base del login
           document.getElementById('appHeader')?.classList.add('hidden');
           document.getElementById('appMain')?.classList.add('hidden');
           document.getElementById('view-login')?.classList.remove('hidden');
-          hideAllViews(); // Tu función que oculta las demás vistas
+          if (typeof hideAllViews === 'function') hideAllViews();
           
-          // Mostrar el modal
+          // 3. ¡Forzamos la apertura del modal!
           const modal = document.getElementById('modalResetNewPass');
           if (modal) {
             modal.classList.remove('hidden');
@@ -235,6 +223,7 @@ function initSupabaseAutoConnect() {
     }
   }
 }
+
 function checkUrlQueryParamsForQR() {
   const urlParams = new URLSearchParams(window.location.search);
   const urlToken = urlParams.get('token');
@@ -2852,18 +2841,18 @@ async function submitNewPasswordRecovery() {
   }
 
   try {
+    showToast("Actualizando...", "info");
     const { error } = await state.supabaseClient.auth.updateUser({ password: newPass });
     
     if (error) throw error;
     
-    showToast("¡Contraseña actualizada con éxito! Ya puedes iniciar sesión.", "success");
+    // ¡Clave! Cerramos la sesión del enlace para limpiar el estado
+    await state.supabaseClient.auth.signOut();
     
-    // Ocultar modal y limpiar input
+    showToast("¡Contraseña actualizada con éxito! Por favor inicia sesión.", "success");
+    
     document.getElementById('modalResetNewPass')?.classList.add('hidden');
     document.getElementById('inputNewPasswordRecovery').value = '';
-    
-    // Limpiar el ?code= de la URL para que no moleste si recargan la página
-    window.history.replaceState(null, null, window.location.pathname);
     
   } catch (err) {
     showToast("Error al actualizar la contraseña: " + err.message, "error");
