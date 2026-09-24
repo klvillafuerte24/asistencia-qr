@@ -2759,22 +2759,27 @@ function downloadCSV(type) {
 }
 
 async function requestPasswordRecovery() {
-  const emailInput = prompt("Ingresa tu correo electrónico registrado para enviarte las instrucciones:");
+  const emailInput = prompt("Ingresa tu correo electrónico registrado para enviarte las instrucciones de recuperación:");
   if (!emailInput) return;
 
   if (state.supabaseClient) {
     try {
+      showToast("Enviando solicitud...", "info");
+      
       const { error } = await state.supabaseClient.auth.resetPasswordForEmail(emailInput.trim(), {
-        redirectTo: window.location.href, // Te regresa a la app para cambiarla
+        redirectTo: window.location.href, // Redirige de vuelta a la app para cambiar la contraseña
       });
 
       if (error) {
         showToast(`Error: ${error.message}`, "error");
       } else {
-        showToast("¡Correo de recuperación enviado! Revisa tu bandeja.", "success");
+        showToast("¡Correo de recuperación enviado! Revisa tu bandeja de entrada o spam.", "success");
       }
     } catch(e) {
+      console.error("Error en recuperación:", e);
       showToast("Error al procesar la solicitud.", "error");
     }
+  } else {
+    showToast("No hay conexión con Supabase.", "error");
   }
 }
