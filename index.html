@@ -41,6 +41,9 @@
 
   <!-- HTML5-QRCode Scanner Library -->
   <script src="https://unpkg.com/html5-qrcode"></script>
+  <!-- Librerías de Mapas (Leaflet) Gratuito -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <!-- Fuentes & Iconos Externa -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -760,44 +763,42 @@
     </div>
   </div>
 
-  <div id="gpsConfigModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl border border-cream-200">
-      <div class="flex items-center justify-between pb-3 border-b border-cream-200">
+ <!-- NUEVO MODAL DE MAPA -->
+  <div id="gpsConfigModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-cream-200">
+      <div class="flex items-center justify-between pb-2 border-b border-cream-200">
         <h3 class="font-display font-bold text-sm text-slate-900 flex items-center space-x-2">
-          <i class="fa-solid fa-location-dot text-cornflower-500"></i>
-          <span>Ubicación GPS del Salón / Escuela</span>
+          <i class="fa-solid fa-map-location-dot text-cornflower-500"></i>
+          <span>Ubicación del Salón</span>
         </h3>
         <button onclick="toggleGpsModal(false)" class="text-slate-400 hover:text-slate-700">
           <i class="fa-solid fa-xmark text-lg"></i>
         </button>
       </div>
+      
       <p class="text-xs text-slate-600">
-        Define las coordenadas del salón de clases para la verificación.
+        Arrastra el marcador rojo exactamente a tu salón. El círculo azul es el área permitida para los alumnos.
       </p>
-      <div class="space-y-3 text-xs">
-        <div>
-          <label class="block font-bold text-slate-600 mb-1">LATITUD SALÓN</label>
-          <input id="cfgLat" type="number" step="any" placeholder="Ej: 21.8853" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-slate-900 font-mono focus:outline-none focus:border-cornflower-500 font-bold">
-        </div>
-        <div>
-          <label class="block font-bold text-slate-600 mb-1">LONGITUD SALÓN</label>
-          <input id="cfgLng" type="number" step="any" placeholder="Ej: -102.291" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-slate-900 font-mono focus:outline-none focus:border-cornflower-500 font-bold">
-        </div>
-        <div>
-          <label class="block font-bold text-slate-600 mb-1">RADIO MÁXIMO PERMITIDO (METROS)</label>
-          <input id="cfgRadio" type="number" value="150" placeholder="Ej: 150" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-2.5 text-slate-900 font-mono focus:outline-none focus:border-cornflower-500 font-bold">
-        </div>
-        <button type="button" onclick="detectCurrentLocationForTeacher()" class="w-full py-2.5 bg-cornflower-50 hover:bg-cornflower-100 text-cornflower-700 border border-cornflower-200 font-bold rounded-2xl text-xs transition flex items-center justify-center space-x-2">
-          <i class="fa-solid fa-crosshairs"></i>
-          <span>Usar Mi Ubicación GPS Actual</span>
-        </button>
+
+      <!-- Contenedor del Mapa -->
+      <div id="teacherMap" class="w-full h-64 bg-slate-100 rounded-2xl border-2 border-cornflower-200 relative z-10 overflow-hidden"></div>
+
+      <!-- Inputs ocultos para la lógica -->
+      <input id="cfgLat" type="hidden">
+      <input id="cfgLng" type="hidden">
+
+      <div class="flex items-center justify-between bg-cream-50 p-3 rounded-2xl border border-cream-200">
+        <label class="text-xs font-bold text-slate-600">Radio permitido (metros):</label>
+        <input id="cfgRadio" type="number" value="100" min="20" max="500" onchange="updateMapCircle()" class="w-20 bg-white border border-cream-300 rounded-xl px-2 py-1 text-center text-slate-900 font-bold focus:outline-none focus:border-cornflower-500 text-xs">
       </div>
-      <div class="pt-2 flex items-center space-x-3">
-        <button onclick="saveSchoolGpsSettings()" class="flex-1 py-3.5 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs transition shadow-pill">
-          Guardar Ubicación
+
+      <div class="flex items-center space-x-2 pt-2">
+        <button onclick="detectCurrentLocationForMap()" class="p-3 bg-cream-100 hover:bg-cream-200 text-slate-700 rounded-2xl text-sm transition" title="Centrar en mi ubicación actual">
+          <i class="fa-solid fa-crosshairs"></i>
         </button>
-        <button onclick="toggleGpsModal(false)" class="py-3.5 px-4 bg-cream-100 text-slate-700 rounded-2xl text-xs font-semibold">
-          Cancelar
+        <button onclick="saveSchoolGpsSettings()" class="flex-1 py-3 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs transition shadow-pill flex items-center justify-center space-x-2">
+          <i class="fa-solid fa-floppy-disk"></i>
+          <span>Guardar Ubicación</span>
         </button>
       </div>
     </div>

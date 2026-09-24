@@ -69,23 +69,66 @@ function showToast(message, type = 'info') {
   }, 3500);
 } 
 
+// REEMPLAZAR EN app.js
 window.addEventListener('DOMContentLoaded', async () => {
   initQR();
   loadStoredSettings();
   initSupabaseAutoConnect();
   checkUrlQueryParamsForQR();
   
-  const savedUser = localStorage.getItem('asistencia_user');
+  // FIX: Busca en localStorage PRIMERO, si no, busca en sessionStorage
+  const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
   if (savedUser) {
     try {
       state.currentUser = JSON.parse(savedUser);
       await loadGroupsData();
-      finalizeLogin(false);
+      // Le pasamos true solo si venía de localStorage (para mantener la persistencia larga)
+      finalizeLogin(!!localStorage.getItem('asistencia_user')); 
     } catch(e) {
       localStorage.removeItem('asistencia_user');
+      sessionStorage.removeItem('asistencia_user');
     }
   }
 });
+
+function finalizeLogin(saveToStorage = false) {
+  if (!state.currentUser) return;
+
+  // FIX: Lógica de almacenamiento dual
+  if (saveToStorage) {
+    localStorage.setItem('asistencia_user', JSON.stringify(state.currentUser));
+    sessionStorage.removeItem('asistencia_user'); // Limpiamos el temporal
+  } else {
+    sessionStorage.setItem('asistencia_user', JSON.stringify(state.currentUser));
+    localStorage.removeItem('asistencia_user'); // Evita que se quede guardado para siempre
+  }
+
+  const viewLogin = document.getElementById('view-login');
+  const appHeader = document.getElementById('appHeader');
+  const appMain = document.getElementById('appMain');
+
+  if (viewLogin) viewLogin.classList.add('hidden');
+  if (appHeader) appHeader.classList.remove('hidden');
+  if (appMain) appMain.classList.remove('hidden');
+
+  const nameDisplay = state.currentUser.name || state.currentUser.email || state.currentUser.matricula || 'Usuario';
+  const txtProfile = document.getElementById('txtProfileName');
+  if (txtProfile) txtProfile.innerText = nameDisplay;
+
+  const roleTxt = document.getElementById('txtHeaderRole');
+  if (roleTxt) {
+    roleTxt.innerText = state.currentUser.role === 'profesor' ? 'Panel Docente' : 'Portal Alumno';
+  }
+
+  renderNavTabs();
+  populateGroupSelectors();
+
+  if (state.currentUser.role === 'profesor') {
+    navigateTab('clase');
+  } else {
+    navigateTab('mis-clases');
+  }
+}
 
 function loadStoredSettings() {
   const savedGps = localStorage.getItem('school_gps');
@@ -114,6 +157,7 @@ function updateGpsUIInformation() {
   if (teacherTxt) teacherTxt.innerText = teacherCoordsStr;
 }
 
+// REEMPLAZAR EN app.js
 function initSupabaseAutoConnect() {
   const loginInd = document.getElementById('loginDbIndicator');
   const headerBadge = document.getElementById('supabaseStatusBadge');
@@ -126,16 +170,20 @@ function initSupabaseAutoConnect() {
       state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
 
       if (loginInd) {
-        loginInd.className = "inline-flex items-center px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold rounded-full";
-        loginInd.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span><span>✅ Base de Datos Supabase Conectada</span>`;
+        // Diseño más limpio, sin bordes toscos, solo texto útil
+        loginInd.className = "inline-flex items-center text-slate-500 text-xs font-medium";
+        loginInd.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span><span>Sistema en línea y listo</span>`;
       }
-      if (headerBadge) headerBadge.classList.remove('hidden');
+      if (headerBadge) {
+        headerBadge.classList.remove('hidden');
+        // Solo un punto verde sutil en la cabecera
+        headerBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 mr-1 animate-pulse"></span> En línea`;
+      }
 
     } catch (e) {
-      console.error("Error al conectar con Supabase:", e);
       if (loginInd) {
-        loginInd.className = "inline-flex items-center px-3 py-1 bg-sangria-50 border border-sangria-200 text-sangria-700 text-xs font-bold rounded-full";
-        loginInd.innerHTML = `<span class="w-2 h-2 rounded-full bg-sangria-500 mr-2"></span><span>❌ Error al conectar a Supabase</span>`;
+        loginInd.className = "inline-flex items-center text-sangria-600 text-xs font-medium";
+        loginInd.innerHTML = `<span class="w-2 h-2 rounded-full bg-sangria-500 mr-2"></span><span>Error de conexión</span>`;
       }
     }
   }
@@ -1761,8 +1809,16 @@ async function verifyStudentLocation({ showToastOnError = false } = {}) {
       return sampleAccuracy < currentAccuracy ? sample : currentBest;
     });
 
+
     const rawAccuracy = Number(best.coords.accuracy);
     const accuracyM = Number.isFinite(rawAccuracy) ? Math.max(0, rawAccuracy) : Infinity;
+
+    // FIX ANTIFRAUDE: Detectar Fake GPS
+    if (rawAccuracy === 0) {
+      setStudentGpsUi('inaccurate', 'Simulador GPS detectado.', 'error');
+      if (showToastOnError) showToast('Por favor, desactiva cualquier app de ubicación falsa (Fake GPS).', 'error');
+      return false;
+    }
 
     const studentLat = Number(best.coords.latitude);
     const studentLng = Number(best.coords.longitude);
@@ -2075,6 +2131,7 @@ function openQrScannerModal() {
         fps: 10,
         qrbox: { width: 220, height: 220 }
       },
+     // REEMPLAZAR DENTRO DE openQrScannerModal() en app.js
       (decodedText) => {
         closeQrScannerModal();
         try {
@@ -2085,8 +2142,22 @@ function openQrScannerModal() {
           if (token && grupo) {
             state.selectedGroupId = grupo;
             state.sessionToken = token;
-            showToast("Código QR leído con éxito. Procesa tu asistencia.", "success");
+            
+            showToast("QR detectado. Comprobando tu GPS...", "info");
+            
+            // Forzar renderizado para mostrar la vista de asistencia activa
             renderStudentPortal();
+            
+            // Disparar validación GPS inmediatamente
+            verifyStudentLocation({ showToastOnError: true }).then(isValid => {
+                if(isValid) {
+                    showToast("GPS válido. Ingresa el PIN de 4 dígitos.", "success");
+                    // Enfocar automáticamente el input del PIN para ahorrarle clicks al usuario
+                    setTimeout(() => {
+                        document.getElementById('inputAttendanceCode')?.focus();
+                    }, 300);
+                }
+            });
           } else {
             showToast("El código QR escaneado no pertenece a una clase válida.", "warning");
           }
@@ -2284,5 +2355,99 @@ async function renderStudentPortal() {
     if (actionBox) actionBox.classList.add('hidden');
     if (successBox) successBox.classList.add('hidden');
     if (inactiveNotice) inactiveNotice.classList.remove('hidden');
+  }
+}
+
+// --- LÓGICA DEL MAPA (LEAFLET) ---
+let mapInstance = null;
+let markerInstance = null;
+let circleInstance = null;
+
+function initTeacherMap(lat, lng, radius) {
+  if (mapInstance) {
+    mapInstance.setView([lat, lng], 17);
+    markerInstance.setLatLng([lat, lng]);
+    circleInstance.setLatLng([lat, lng]);
+    circleInstance.setRadius(radius);
+    return;
+  }
+
+  // Inicializar mapa
+  mapInstance = L.map('teacherMap').setView([lat, lng], 17);
+  
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap'
+  }).addTo(mapInstance);
+
+  // Crear marcador arrastrable
+  markerInstance = L.marker([lat, lng], { draggable: true }).addTo(mapInstance);
+  
+  // Crear círculo de rango
+  circleInstance = L.circle([lat, lng], {
+    color: '#3b68e5',
+    fillColor: '#5a84ee',
+    fillOpacity: 0.2,
+    radius: radius
+  }).addTo(mapInstance);
+
+  // Actualizar coordenadas cuando se arrastra el pin
+  markerInstance.on('dragend', function (event) {
+    const position = markerInstance.getLatLng();
+    document.getElementById('cfgLat').value = position.lat;
+    document.getElementById('cfgLng').value = position.lng;
+    circleInstance.setLatLng(position);
+  });
+}
+
+function updateMapCircle() {
+  if (!circleInstance) return;
+  const radius = parseInt(document.getElementById('cfgRadio').value) || 100;
+  circleInstance.setRadius(radius);
+}
+
+// Reemplazar la función existente toggleGpsModal
+function toggleGpsModal(show) { 
+  const modal = document.getElementById('gpsConfigModal');
+  if (!modal) return;
+  
+  modal.classList.toggle('hidden', !show); 
+  
+  if (show) {
+    // Valores por defecto (Ej: Centro de México) o los guardados
+    let lat = state.schoolLocation.lat || 22.1565;
+    let lng = state.schoolLocation.lng || -100.9777;
+    let rad = state.schoolLocation.radiusM || 100;
+
+    document.getElementById('cfgLat').value = lat;
+    document.getElementById('cfgLng').value = lng;
+    document.getElementById('cfgRadio').value = rad;
+
+    // El setTimeout es vital porque el mapa necesita saber que el modal ya es visible para renderizarse
+    setTimeout(() => {
+      initTeacherMap(lat, lng, rad);
+      mapInstance.invalidateSize();
+    }, 100);
+  }
+}
+
+// Nueva función para el botón de "Mira mi ubicación" en el mapa
+async function detectCurrentLocationForMap() {
+  showToast("Detectando tu ubicación...", "info");
+  try {
+    const pos = await getSingleGpsSample(10000);
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+    
+    document.getElementById('cfgLat').value = lat;
+    document.getElementById('cfgLng').value = lng;
+    
+    if (mapInstance) {
+      mapInstance.setView([lat, lng], 18);
+      markerInstance.setLatLng([lat, lng]);
+      circleInstance.setLatLng([lat, lng]);
+    }
+    showToast("Ubicación detectada. Ajusta el pin si es necesario.", "success");
+  } catch (error) {
+    showToast(getGeolocationErrorMessage(error), "error");
   }
 }
