@@ -453,7 +453,7 @@ async function submitAlumnoRegister(e) {
 
   const fullName = `${firstName} ${lastName}`.trim();
 
-  if (!firstName || !lastName || !baseMat || !pass) return showToast("Completa los campos obligatorios.", "warning");
+ if (!firstName || !lastName || !baseMat || !email || !pass) return showToast("Completa los campos obligatorios.", "warning");
 
   if (state.supabaseClient) {
     try {
@@ -476,15 +476,28 @@ async function submitAlumnoRegister(e) {
         showToast(`El ID ya existía. Se te asignó: ${uniqueMatricula}`, "info");
       }
 
-      const { data: authData } = await state.supabaseClient.auth.signUp({
-        email: email || `${uniqueMatricula.toLowerCase()}@utec.edu.mx`,
-        password: pass
-      });
+      const { data: authData, error: authError } =
+  await state.supabaseClient.auth.signUp({
+    email: email,
+    password: pass
+  });
+
+if (authError) {
+  console.error("Error creando usuario en Authentication:", authError);
+  return showToast(`No se creó la cuenta: ${authError.message}`, "error");
+}
+
+const authUserId = authData?.user?.id;
+
+if (!authUserId) {
+  console.error("Supabase no devolvió un ID de usuario:", authData);
+  return showToast("Supabase no confirmó la creación de la cuenta.", "error");
+}
 
       const { data, error } = await state.supabaseClient
         .from('alumnos')
         .insert([{
-          user_id: authData?.user?.id || null,
+          user_id: authUserId,
           matricula: uniqueMatricula,
           nombre_completo: fullName,
           nombre: firstName,
