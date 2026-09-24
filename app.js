@@ -1023,8 +1023,17 @@ async function generateNewToken() {
   }
 }
 
+// REEMPLAZAR EN app.js
 function startClassSession() {
   if (!state.selectedGroupId) return showToast("Crea una materia primero.", "warning");
+
+  // FIX SENIOR: Verificar si ya existe una ubicación guardada en memoria.
+  // Si no hay latitud, obligamos al profesor a configurarla por única vez.
+  if (!state.schoolLocation || !state.schoolLocation.lat) {
+    showToast("⚠️ Configura la ubicación del salón en el mapa por única vez antes de iniciar.", "warning");
+    toggleGpsModal(true); // Abre el mapa automáticamente
+    return; // Detiene la creación del QR hasta que guarde el mapa
+  }
 
   state.sessionActive = true;
   const btnStart = document.getElementById('btnStart');
@@ -1071,7 +1080,6 @@ function startClassSession() {
   state.pollInterval = setInterval(fetchLiveAttendancesFromSupabase, 2000);
   showToast("Paso de lista iniciado. QR activo por 15 minutos.", "success");
 }
-
 async function fetchLiveAttendancesFromSupabase() {
   if (!state.sessionActive || !state.supabaseClient || !state.sessionId) return;
 
@@ -1133,6 +1141,7 @@ async function stopClassSession() {
     badge.innerHTML = '<span>Inactiva / Cerrada</span><span class="w-2 h-2 rounded-full bg-slate-400"></span>';
   }
 
+ // REEMPLAZA ESTE BLOQUE DENTRO DE stopClassSession() en app.js
   if (state.supabaseClient && state.sessionId) {
     try {
       await state.supabaseClient
@@ -1145,9 +1154,13 @@ async function stopClassSession() {
     }
   }
 
+  // FIX: Guardar el ID temporalmente por si el profesor decide descartar la clase
+  state.lastSessionId = state.sessionId; 
+  
   state.sessionId = null;
   state.sessionToken = null;
   state.secondsLeft = 0;
+
 
   const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
   let cPres = 0, cFalt = 0;
@@ -2472,4 +2485,43 @@ function openRoleHelpModal() {
 function closeRoleHelpModal() {
   document.getElementById('modalHelpTeacher')?.classList.add('hidden');
   document.getElementById('modalHelpStudent')?.classList.add('hidden');
+}
+
+// NUEVA FUNCIÓN: DESCARTAR LA SESIÓN RECIÉN FINALIZADA
+async function discardCurrentSession() {
+  const confirmacion = confirm("⚠️ ADVERTENCIA\n\n¿Estás seguro de que no quieres guardar esta sesión? Las asistencias registradas se perderán y la clase será eliminada permanentemente del historial.");
+  
+  if (!confirmacion) return;
+
+  if (state.supabaseClient && state.lastSessionId) {
+    try {
+      showToast("Eliminando registros de la base de datos...", "info");
+      
+      // 1. Borrar todas las asistencias ligadas a esta sesión
+      await state.supabaseClient.from('asistencias').delete().eq('sesion_id', state.lastSessionId);
+      
+      // 2. Borrar la sesión principal
+      await state.supabaseClient.from('sesiones').delete().eq('id', state.lastSessionId);
+      
+      showToast("Sesión descartada. No se guardó ningún registro.", "success");
+    } catch(e) {
+      console.error("Error al descartar sesión:", e);
+      showToast("Hubo un error al intentar borrar la sesión.", "error");
+    }
+  }
+
+  // 3. Limpiar la tabla en vivo para que todos los alumnos regresen a "FALTA" visualmente
+  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
+  if (grp && grp.alumnos) {
+    grp.alumnos.forEach(st => {
+      st.estado = 'falta';
+      st.hora = '--:--';
+      st.deviceId = '-';
+      st.sospechoso = false;
+    });
+  }
+  
+  state.lastSessionId = null; // Limpiar la memoria
+  renderLiveList();
+  closeSummaryModal();
 }

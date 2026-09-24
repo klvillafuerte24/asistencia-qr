@@ -811,7 +811,7 @@
     </div>
   </div>
 
-  <div id="modalSummaryClose" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+ <div id="modalSummaryClose" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl border border-cream-200 text-center">
       <div class="w-16 h-16 mx-auto rounded-full bg-cornflower-100 text-cornflower-600 flex items-center justify-center text-2xl shadow-inner">
         <i class="fa-solid fa-flag-checkered"></i>
@@ -837,9 +837,18 @@
         </div>
       </div>
 
-      <button onclick="closeSummaryModal()" class="w-full py-3.5 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition shadow-pill">
-        Aceptar y Continuar
-      </button>
+      <!-- NUEVOS BOTONES DE ACCIÓN -->
+      <div class="space-y-3 pt-2 border-t border-cream-100">
+        <button onclick="closeSummaryModal()" class="w-full py-3.5 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition shadow-pill flex items-center justify-center space-x-2">
+          <i class="fa-solid fa-floppy-disk"></i>
+          <span>Guardar Asistencias y Salir</span>
+        </button>
+        
+        <button onclick="discardCurrentSession()" class="w-full py-2.5 bg-white border-2 border-sangria-100 text-sangria-600 hover:bg-sangria-50 font-bold rounded-2xl text-xs transition flex items-center justify-center space-x-2">
+          <i class="fa-solid fa-trash-can"></i>
+          <span>Sesión no válida / No guardar</span>
+        </button>
+      </div>
     </div>
   </div>
 
