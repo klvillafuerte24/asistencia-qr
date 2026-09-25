@@ -78,17 +78,25 @@ window.addEventListener('DOMContentLoaded', async () => {
   initSupabaseAutoConnect();
   checkUrlQueryParamsForQR();
 
-  // Detección infalible: Busca el token 'code' de Supabase v2
-  const url = window.location.href;
-  const isRecoveryFlow = url.includes('code=') || url.includes('access_token=');
+  // Detectar si la URL contiene el código o token de recuperación
+  const fullUrl = window.location.href;
+  const isRecovery = fullUrl.includes('code=') || fullUrl.includes('type=recovery') || window.location.hash.includes('access_token');
 
-  if (isRecoveryFlow) {
-    // Si hay un código, detenemos la carga normal del dashboard. 
-    // Supabase procesará el código en segundo plano.
-    return; 
+  if (isRecovery) {
+    // Si viene de recuperación, mostramos la vista base y desplegamos el modal
+    document.getElementById('appHeader')?.classList.add('hidden');
+    document.getElementById('appMain')?.classList.add('hidden');
+    document.getElementById('view-login')?.classList.remove('hidden');
+
+    const modal = document.getElementById('modalResetNewPass');
+    if (modal) {
+      modal.classList.remove('hidden');
+      setTimeout(() => document.getElementById('inputNewPasswordRecovery')?.focus(), 200);
+    }
+    return; // Detiene el auto-login para forzar el cambio de clave primero
   }
 
-  // Si NO hay código, cargamos la sesión guardada normalmente
+  // Carga normal si no hay parámetros de recuperación
   const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
   if (savedUser) {
     try {
@@ -168,7 +176,6 @@ function updateGpsUIInformation() {
   if (teacherTxt) teacherTxt.innerText = teacherCoordsStr;
 }
 
-// REEMPLAZAR EN app.js
 function initSupabaseAutoConnect() {
   const loginInd = document.getElementById('loginDbIndicator');
   const headerBadge = document.getElementById('supabaseStatusBadge');
@@ -180,24 +187,13 @@ function initSupabaseAutoConnect() {
     try {
       state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
       
-      // ESCUCHADOR MAESTRO A PRUEBA DE FALLOS
-      state.supabaseClient.auth.onAuthStateChange((event, session) => {
-        const url = window.location.href;
-        const isRecoveryFlow = url.includes('code=') || url.includes('access_token=');
-
-        // Si venimos del correo Y Supabase ya validó la sesión temporal:
-        if (isRecoveryFlow && session) {
-          
-          // 1. Limpiamos la URL para evitar que el modal reaparezca si recargas la página
-          window.history.replaceState(null, null, window.location.pathname);
-          
-          // 2. Nos aseguramos de ocultar la app y mostrar la base del login
+      // Escuchador nativo para interceptar la sesión del enlace de correo
+      state.supabaseClient.auth.onAuthStateChange(async (event, session) => {
+        if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && window.location.href.includes('code='))) {
           document.getElementById('appHeader')?.classList.add('hidden');
           document.getElementById('appMain')?.classList.add('hidden');
           document.getElementById('view-login')?.classList.remove('hidden');
-          if (typeof hideAllViews === 'function') hideAllViews();
-          
-          // 3. ¡Forzamos la apertura del modal!
+
           const modal = document.getElementById('modalResetNewPass');
           if (modal) {
             modal.classList.remove('hidden');
@@ -2840,21 +2836,32 @@ async function submitNewPasswordRecovery() {
     return showToast("La nueva contraseña debe tener al menos 6 caracteres.", "warning");
   }
 
+  if (!state.supabaseClient) {
+    return showToast("No hay conexión con la base de datos.", "error");
+  }
+
   try {
-    showToast("Actualizando...", "info");
-    const { error } = await state.supabaseClient.auth.updateUser({ password: newPass });
+    showToast("Actualizando contraseña...", "info");
+    
+    const { error } = await state.supabaseClient.auth.updateUser({ 
+      password: newPass 
+    });
     
     if (error) throw error;
     
-    // ¡Clave! Cerramos la sesión del enlace para limpiar el estado
+    // Cerrar la sesión temporal creada por el enlace
     await state.supabaseClient.auth.signOut();
     
-    showToast("¡Contraseña actualizada con éxito! Por favor inicia sesión.", "success");
+    showToast("¡Contraseña actualizada con éxito! Inicia sesión con tu nueva clave.", "success");
     
+    // Ocultar modal y limpiar la URL
     document.getElementById('modalResetNewPass')?.classList.add('hidden');
-    document.getElementById('inputNewPasswordRecovery').value = '';
+    const inputPass = document.getElementById('inputNewPasswordRecovery');
+    if (inputPass) inputPass.value = '';
+    
+    window.history.replaceState(null, null, window.location.pathname);
     
   } catch (err) {
-    showToast("Error al actualizar la contraseña: " + err.message, "error");
+    showToast("Error al actualizar: " + err.message, "error");
   }
 }
