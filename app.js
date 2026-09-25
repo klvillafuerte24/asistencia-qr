@@ -2,6 +2,155 @@
 const SUPABASE_URL = "https://rdnrelktneeqnfqropsc.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJkbnJlbGt0bmVlcW5mcXJvcHNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyNTcwMjIsImV4cCI6MjEwMDgzMzAyMn0.1lWvAl1BWovJT_KZOONNmXjRAfespGxQXt2y0d8W1xs"; 
 
+// ALMACENAMIENTO DE SESIÓN
+// "Recordar mi sesión" decide dónde se guardan los datos del usuario y el token de Supabase:
+// - Marcada: localStorage (se conserva al recargar y al cerrar el navegador).
+// - Sin marcar: sessionStorage. La sesión sobrevive a una recarga en la misma pestaña, pero
+//   cada pestaña nueva empieza sin sesión y todo se borra al cerrar la pestaña. No queda
+//   ningún token permanente.
+const APP_USER_KEY = 'asistencia_user';
+const REMEMBER_FLAG_KEY = 'asistencia_remember';
+
+function shouldRememberSession() {
+  try { return localStorage.getItem(REMEMBER_FLAG_KEY) === '1'; } catch (e) { return false; }
+}
+
+function isSupabaseAuthKey(key) {
+  return typeof key === 'string' && key.startsWith('sb-') && key.includes('-auth-token');
+}
+
+function listStorageKeys(storage) {
+  const keys = [];
+  try {
+    for (let i = 0; i < storage.length; i++) keys.push(storage.key(i));
+  } catch (e) {}
+  return keys;
+}
+
+function isSessionTokenKey(key) {
+  return isSupabaseAuthKey(key) && !key.endsWith('-code-verifier');
+}
+
+// Guarda la preferencia y mueve el token de Supabase que ya exista al almacenamiento correcto.
+function applyRememberPreference(remember) {
+  try {
+    if (remember) localStorage.setItem(REMEMBER_FLAG_KEY, '1');
+    else localStorage.removeItem(REMEMBER_FLAG_KEY);
+
+    const from = remember ? sessionStorage : localStorage;
+    const to = remember ? localStorage : sessionStorage;
+    listStorageKeys(from).filter(isSessionTokenKey).forEach(key => {
+      const value = from.getItem(key);
+      if (value !== null) to.setItem(key, value);
+      from.removeItem(key);
+    });
+  } catch (e) {
+    console.error('No se pudo aplicar la preferencia de sesión:', e);
+  }
+}
+
+// Borra tokens de Supabase que quedaron sin usuario de la app en el mismo almacenamiento
+// (versión anterior, o una recuperación de contraseña interrumpida por una recarga).
+function removeOrphanAuthTokens() {
+  [localStorage, sessionStorage].forEach(storage => {
+    try {
+      if (storage.getItem(APP_USER_KEY)) return;
+      listStorageKeys(storage).filter(isSessionTokenKey).forEach(key => storage.removeItem(key));
+    } catch (e) {}
+  });
+}
+
+// Borra cualquier token de Supabase guardado en este navegador (respaldo si signOut falla).
+function clearSupabaseAuthStorage() {
+  [localStorage, sessionStorage].forEach(storage => {
+    listStorageKeys(storage).filter(isSupabaseAuthKey).forEach(key => {
+      try { storage.removeItem(key); } catch (e) {}
+    });
+  });
+}
+
+function clearStoredAppUser() {
+  try {
+    localStorage.removeItem(APP_USER_KEY);
+    sessionStorage.removeItem(APP_USER_KEY);
+  } catch (e) {}
+}
+
+// Adaptador de almacenamiento para el cliente de Supabase.
+// El verificador PKCE (si algún día se usa ese flujo) va siempre a localStorage para que
+// el enlace del correo funcione aunque se abra en otra pestaña.
+function authStorageFor(key) {
+  return (key.endsWith('-code-verifier') || shouldRememberSession()) ? localStorage : sessionStorage;
+}
+
+const supabaseAuthStorage = {
+  getItem(key) {
+    try { return authStorageFor(key).getItem(key); } catch (e) { return null; }
+  },
+  setItem(key, value) {
+    try {
+      const target = authStorageFor(key);
+      const other = target === localStorage ? sessionStorage : localStorage;
+      target.setItem(key, value);
+      other.removeItem(key);
+    } catch (e) {}
+  },
+  removeItem(key) {
+    try {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    } catch (e) {}
+  }
+};
+
+// --- ENLACES DE CORREO (recuperación de contraseña) ---
+// Lee parámetros del # y de la URL por nombre (no por coincidencia de texto: "error_code="
+// contiene "code=" y antes abría el formulario con un enlace vencido).
+function readAuthLinkParams() {
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const get = (name) => hash.get(name) ?? query.get(name);
+  const error = get('error') || get('error_code');
+  return {
+    error: error || null,
+    errorCode: get('error_code') || get('error') || null,
+    hasCode: query.has('code'),
+    isRecovery: hash.has('access_token') || get('type') === 'recovery' || query.has('code')
+  };
+}
+
+function showAuthLinkError(errorCode) {
+  const message = errorCode === 'otp_expired'
+    ? 'El enlace para restablecer la contraseña venció o ya se usó. Solicita uno nuevo con «¿Olvidaste tu contraseña?».'
+    : 'No se pudo validar el enlace para restablecer la contraseña. Solicita uno nuevo con «¿Olvidaste tu contraseña?».';
+
+  const box = document.getElementById('authLinkNotice');
+  if (box) {
+    box.textContent = message;
+    box.classList.remove('hidden');
+  }
+  showToast(message, 'warning');
+
+  // Quitar el error de la dirección para que no reaparezca al recargar.
+  try {
+    const url = new URL(window.location.href);
+    ['error', 'error_code', 'error_description', 'code', 'type'].forEach(p => url.searchParams.delete(p));
+    url.hash = '';
+    window.history.replaceState(window.history.state, '', url.pathname + url.search);
+  } catch (e) {}
+}
+
+async function getCurrentSupabaseSession() {
+  if (!state.supabaseClient) return null;
+  try {
+    const { data, error } = await state.supabaseClient.auth.getSession();
+    if (error) return null;
+    return data?.session || null;
+  } catch (e) {
+    return null;
+  }
+}
+
 // GLOBAL APP STATE
 const state = {
   currentUser: null,
@@ -16,7 +165,6 @@ const state = {
   secondsLeft: 900,
   selectedGroupId: null,
   reportGroupId: null,
-  resetStudentTargetId: null,
 
   schoolLocation: {
     lat: null,
@@ -42,10 +190,20 @@ const state = {
 
   supabaseClient: null,
   groups: [],
-  allSystemStudents: []
-
-  
+  allSystemStudents: [],
+  attendanceSubmitting: false,
+  loggingOut: false
 };
+
+// Escapa texto antes de insertarlo en plantillas HTML (contenido y atributos).
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function showToast(message, type = 'info') {
   const container = document.getElementById('toastContainer');
@@ -58,7 +216,10 @@ function showToast(message, type = 'info') {
   if (type === 'warning') bgColor = "bg-amber-600 text-white";
 
   toast.className = `px-4 py-3 rounded-2xl shadow-xl text-xs font-bold transition-all duration-300 transform translate-y-4 opacity-0 pointer-events-auto flex items-center space-x-2 ${bgColor}`;
-  toast.innerHTML = `<span>${message}</span>`;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  const toastText = document.createElement('span');
+  toastText.textContent = String(message ?? '');
+  toast.appendChild(toastText);
 
   container.appendChild(toast);
 
@@ -73,14 +234,28 @@ function showToast(message, type = 'info') {
 } 
 
 window.addEventListener('DOMContentLoaded', async () => {
+  // Usuarios que ya tenían "Recordar" activo antes de este cambio conservan su preferencia.
+  try {
+    if (localStorage.getItem(APP_USER_KEY) && !localStorage.getItem(REMEMBER_FLAG_KEY)) {
+      localStorage.setItem(REMEMBER_FLAG_KEY, '1');
+    }
+  } catch (e) {}
+  // Debe ejecutarse antes de crear el cliente de Supabase.
+  removeOrphanAuthTokens();
+
   initQR();
   loadStoredSettings();
   initSupabaseAutoConnect();
   checkUrlQueryParamsForQR();
 
-  // Detectar si la URL contiene el código o token de recuperación
-  const fullUrl = window.location.href;
-  const isRecovery = fullUrl.includes('code=') || fullUrl.includes('type=recovery') || window.location.hash.includes('access_token');
+  // Enlace de recuperación vencido, ya usado o inválido: avisar y no abrir el formulario.
+  const authLink = readAuthLinkParams();
+  if (authLink.error) {
+    showAuthLinkError(authLink.errorCode);
+  }
+
+  // Enlace de recuperación válido (token en el # o código en la URL)
+  const isRecovery = !authLink.error && authLink.isRecovery;
 
   if (isRecovery) {
     // Si viene de recuperación, mostramos la vista base y desplegamos el modal
@@ -96,16 +271,32 @@ window.addEventListener('DOMContentLoaded', async () => {
     return; // Detiene el auto-login para forzar el cambio de clave primero
   }
 
-  // Carga normal si no hay parámetros de recuperación
-  const savedUser = localStorage.getItem('asistencia_user') || sessionStorage.getItem('asistencia_user');
+  // Carga normal si no hay parámetros de recuperación.
+  // Solo se restaura el usuario si Supabase también conserva una sesión válida del mismo usuario.
+  // Con "Recordar" está en localStorage; sin él, en el sessionStorage de esta pestaña.
+  let savedUser = null;
+  try {
+    savedUser = localStorage.getItem(APP_USER_KEY) || sessionStorage.getItem(APP_USER_KEY);
+  } catch (e) {}
+
   if (savedUser) {
     try {
-      state.currentUser = JSON.parse(savedUser);
+      const parsedUser = JSON.parse(savedUser);
+      const session = await getCurrentSupabaseSession();
+      const sameUser = session && (!parsedUser.userId || session.user?.id === parsedUser.userId);
+
+      if (!sameUser) {
+        clearStoredAppUser();
+        if (session) await state.supabaseClient.auth.signOut({ scope: 'local' }).catch(() => {});
+        return;
+      }
+
+      state.currentUser = parsedUser;
       await loadGroupsData();
-      finalizeLogin(!!localStorage.getItem('asistencia_user')); 
+      finalizeLogin(shouldRememberSession());
     } catch(e) {
-      localStorage.removeItem('asistencia_user');
-      sessionStorage.removeItem('asistencia_user');
+      clearStoredAppUser();
+      state.currentUser = null;
     }
   }
 });
@@ -113,13 +304,15 @@ window.addEventListener('DOMContentLoaded', async () => {
 function finalizeLogin(saveToStorage = false) {
   if (!state.currentUser) return;
 
-  // FIX: Lógica de almacenamiento dual
-  if (saveToStorage) {
-    localStorage.setItem('asistencia_user', JSON.stringify(state.currentUser));
-    sessionStorage.removeItem('asistencia_user'); // Limpiamos el temporal
-  } else {
-    sessionStorage.setItem('asistencia_user', JSON.stringify(state.currentUser));
-    localStorage.removeItem('asistencia_user'); // Evita que se quede guardado para siempre
+  // Usuario de la app y token de Supabase van al mismo almacenamiento.
+  applyRememberPreference(saveToStorage);
+  try {
+    const target = saveToStorage ? localStorage : sessionStorage;
+    const other = saveToStorage ? sessionStorage : localStorage;
+    target.setItem(APP_USER_KEY, JSON.stringify(state.currentUser));
+    other.removeItem(APP_USER_KEY);
+  } catch (e) {
+    console.error('No se pudo guardar la sesión en el navegador:', e);
   }
 
   const viewLogin = document.getElementById('view-login');
@@ -185,11 +378,29 @@ function initSupabaseAutoConnect() {
 
   if (cleanUrl && cleanKey && window.supabase) {
     try {
-      state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
+      state.supabaseClient = window.supabase.createClient(cleanUrl, cleanKey, {
+        auth: {
+          storage: supabaseAuthStorage,
+          persistSession: true,
+          autoRefreshToken: true
+        }
+      });
       
       // Escuchador nativo para interceptar la sesión del enlace de correo
       state.supabaseClient.auth.onAuthStateChange(async (event, session) => {
-        if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && window.location.href.includes('code='))) {
+        // Si Supabase cierra la sesión (token vencido o revocado), la app también sale.
+        // setTimeout evita llamar a Supabase dentro de este mismo callback.
+        if (event === 'SIGNED_OUT' && state.currentUser && !state.loggingOut) {
+          setTimeout(() => logout({
+            skipSupabaseSignOut: true,
+            message: 'Tu sesión terminó. Vuelve a iniciar sesión.',
+            messageType: 'warning'
+          }), 0);
+          return;
+        }
+
+        const link = readAuthLinkParams();
+        if (!link.error && (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && link.hasCode))) {
           document.getElementById('appHeader')?.classList.add('hidden');
           document.getElementById('appMain')?.classList.add('hidden');
           document.getElementById('view-login')?.classList.remove('hidden');
@@ -307,42 +518,6 @@ function switchAlumnoMode(mode) {
   }
 }
 
-function finalizeLogin(saveToStorage = false) {
-  if (!state.currentUser) return;
-
-  if (saveToStorage) {
-    localStorage.setItem('asistencia_user', JSON.stringify(state.currentUser));
-  } else {
-    localStorage.removeItem('asistencia_user');
-  }
-
-  const viewLogin = document.getElementById('view-login');
-  const appHeader = document.getElementById('appHeader');
-  const appMain = document.getElementById('appMain');
-
-  if (viewLogin) viewLogin.classList.add('hidden');
-  if (appHeader) appHeader.classList.remove('hidden');
-  if (appMain) appMain.classList.remove('hidden');
-
-  const nameDisplay = state.currentUser.name || state.currentUser.email || state.currentUser.matricula || 'Usuario';
-  const txtProfile = document.getElementById('txtProfileName');
-  if (txtProfile) txtProfile.innerText = nameDisplay;
-
-  const roleTxt = document.getElementById('txtHeaderRole');
-  if (roleTxt) {
-    roleTxt.innerText = state.currentUser.role === 'profesor' ? 'Panel Docente' : 'Portal Alumno';
-  }
-
-  renderNavTabs();
-  populateGroupSelectors();
-
-  if (state.currentUser.role === 'profesor') {
-    navigateTab('clase');
-  } else {
-    navigateTab('mis-clases');
-  }
-}
-
 // REEMPLAZAR EN app.js
 async function submitDocenteLogin(e) {
   e.preventDefault();
@@ -354,6 +529,7 @@ async function submitDocenteLogin(e) {
 
   if (state.supabaseClient) {
     try {
+      applyRememberPreference(remember);
       // 1. Validar directamente con Supabase Auth
       const { data: authData, error: authError } = await state.supabaseClient.auth.signInWithPassword({
         email: email,
@@ -384,6 +560,8 @@ async function submitDocenteLogin(e) {
           role: 'profesor'
         };
       } else {
+        // La contraseña era válida pero la cuenta no es de profesor: no dejar la sesión abierta.
+        await state.supabaseClient.auth.signOut({ scope: 'local' }).catch(() => {});
         return showToast("No se encontró el perfil de profesor en la base de datos.", "error");
       }
     } catch(err) {
@@ -422,6 +600,7 @@ async function submitAlumnoLogin(e) {
       }
 
       // 2. Validar la contraseña contra Supabase Auth
+      applyRememberPreference(remember);
       const { error: authError } = await state.supabaseClient.auth.signInWithPassword({
         email: alumnoData.email,
         password: pass
@@ -488,6 +667,7 @@ async function submitAlumnoRegister(e) {
         showToast(`El ID ya existía. Se te asignó: ${uniqueMatricula}`, "info");
       }
 
+      applyRememberPreference(false);
       const { data: authData, error: authError } =
   await state.supabaseClient.auth.signUp({
     email: email,
@@ -520,6 +700,8 @@ if (!authUserId) {
         .single();
 
       if (error) {
+        // La cuenta de Auth se creó pero el perfil no: no dejar una sesión sin perfil abierta.
+        await state.supabaseClient.auth.signOut({ scope: 'local' }).catch(() => {});
         return showToast(`Error Supabase: ${error.message}`, "error");
       } else if (data) {
         state.currentUser = { 
@@ -539,7 +721,8 @@ if (!authUserId) {
   }
 
   await loadGroupsData();
-  finalizeLogin(true);
+  // El registro no tiene casilla "Recordar": no se guarda la sesión de forma permanente.
+  finalizeLogin(false);
 }
 
 async function closeExpiredActiveSessions() {
@@ -661,33 +844,76 @@ async function loadGroupsData() {
   }
 }
 
-// REEMPLAZAR EN app.js
-function logout() {
-  if (state.sessionActive && state.currentUser?.role === 'profesor') {
-    stopClassSession();
+async function logout(options = {}) {
+  const {
+    skipSupabaseSignOut = false,
+    message = 'Sesión cerrada correctamente.',
+    messageType = 'info'
+  } = options || {};
+
+  if (state.loggingOut) return;
+  state.loggingOut = true;
+
+  try {
+    // Cerrar el pase de lista activo sin abrir el resumen sobre la pantalla de acceso.
+    if (state.sessionActive && state.currentUser?.role === 'profesor') {
+      await stopClassSession({ showSummary: false });
+    }
+
+    try { closeQrScannerModal(); } catch (e) {}
+
+    // Cerrar la sesión de Supabase solo en este dispositivo (no en los demás del usuario).
+    if (state.supabaseClient && !skipSupabaseSignOut) {
+      try {
+        const { error } = await state.supabaseClient.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      } catch (e) {
+        console.error('Error al cerrar la sesión de Supabase:', e);
+      }
+    }
+    // Respaldo: si signOut falló (por ejemplo, sin conexión), el token no debe quedar guardado.
+    clearSupabaseAuthStorage();
+    clearStoredAppUser();
+    applyRememberPreference(false);
+
+    state.currentUser = null;
+    state.groups = [];
+    state.allSystemStudents = [];
+    state.sessionActive = false;
+    state.sessionId = null;
+    state.sessionToken = null;
+    state.lastSessionId = null;
+    state.selectedGroupId = null;
+    state.reportGroupId = null;
+    state.attendanceSubmitting = false;
+
+    const inputsToClear = [
+      'inputDocenteEmail', 'inputDocentePass',
+      'inputAlumnoMatricula', 'inputAlumnoPass',
+      'inputRegNombre', 'inputRegApellido', 'inputRegMatricula', 'inputRegEmail', 'inputRegPass',
+      'inputAttendanceCode', 'inputJoinCode', 'inputSearchUnenrolled', 'searchFilter'
+    ];
+    inputsToClear.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    ['chkRememberDocente', 'chkRememberAlumno'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.checked = false;
+    });
+
+    // Cerrar cualquier modal abierto del usuario anterior.
+    document.querySelectorAll('div.fixed.inset-0[id]').forEach(modal => modal.classList.add('hidden'));
+    setStudentAttendanceError('');
+    document.getElementById('authLinkNotice')?.classList.add('hidden');
+
+    document.getElementById('appHeader')?.classList.add('hidden');
+    document.getElementById('view-login')?.classList.remove('hidden');
+    hideAllViews();
+    showToast(message, messageType);
+  } finally {
+    state.loggingOut = false;
   }
-  
-  // FIX: Limpiar AMBAS memorias para evitar sesiones fantasma
-  localStorage.removeItem('asistencia_user');
-  sessionStorage.removeItem('asistencia_user'); 
-  
-  state.currentUser = null;
-
-  const inputsToClear = [
-    'inputDocenteEmail', 'inputDocentePass',
-    'inputAlumnoMatricula', 'inputAlumnoPass',
-    'inputRegNombre', 'inputRegApellido', 'inputRegMatricula', 'inputRegEmail', 'inputRegPass'
-  ];
-  inputsToClear.forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  });
-
-  document.getElementById('appHeader')?.classList.add('hidden');
-  document.getElementById('appMain')?.classList.add('hidden');
-  document.getElementById('view-login')?.classList.remove('hidden');
-  hideAllViews();
-  showToast("Sesión cerrada correctamente.", "info");
 }
 
 function renderNavTabs() {
@@ -818,12 +1044,12 @@ function populateReportGroupSelector() {
           <i class="fa-solid fa-graduation-cap"></i>
         </div>
         <div>
-          <h4 class="font-display font-bold text-sm text-slate-900">${g.materia}</h4>
-          <p class="text-xs text-slate-500">${g.grupo} · ${(g.alumnos || []).length} Alumnos</p>
+          <h4 class="font-display font-bold text-sm text-slate-900">${escapeHtml(g.materia)}</h4>
+          <p class="text-xs text-slate-500">${escapeHtml(g.grupo)} · ${(g.alumnos || []).length} Alumnos</p>
         </div>
       </div>
       <div class="text-right">
-        <span class="text-[10px] font-mono font-bold px-2 py-1 rounded-md uppercase ${isSelected ? 'bg-cornflower-200 text-cornflower-800' : 'bg-cream-100 text-slate-600'}">${g.codigo}</span>
+        <span class="text-[10px] font-mono font-bold px-2 py-1 rounded-md uppercase ${isSelected ? 'bg-cornflower-200 text-cornflower-800' : 'bg-cream-100 text-slate-600'}">${escapeHtml(g.codigo)}</span>
       </div>
     `;
     container.appendChild(card);
@@ -885,8 +1111,8 @@ async function renderReports() {
       tr.className = "hover:bg-cream-50 transition";
       tr.innerHTML = `
         <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
-        <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
-        <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
+        <td class="p-3.5 font-semibold text-slate-900">${escapeHtml(st.nombre)}</td>
+        <td class="p-3.5 font-mono text-slate-500">${escapeHtml(st.matricula)}</td>
         <td class="p-3.5 text-center font-semibold text-slate-700">${totalSessions}</td>
         <td class="p-3.5 text-center font-semibold text-olive-600">${studentAtt}</td>
         <td class="p-3.5 text-center font-semibold text-sangria-600">${studentFaltas}</td>
@@ -925,12 +1151,12 @@ async function renderReports() {
     chronologicalSessions.forEach(s => {
       const d = new Date(s.fecha || s.creado_en);
       const dtStr = d.toLocaleDateString([], { month: '2-digit', day: '2-digit' });
-      let headerText = dtStr;
+      let headerText = escapeHtml(dtStr);
       
       // Si hubo más de una sesión ese día, le agregamos la hora a la cabecera
       if (dateCounts[dtStr] > 1) {
          const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-         headerText = `${dtStr}<br><span class="text-[9px] text-slate-400">${timeStr}</span>`;
+         headerText = `${escapeHtml(dtStr)}<br><span class="text-[9px] text-slate-400">${escapeHtml(timeStr)}</span>`;
       }
       
       headerRow += `<th class="p-3.5 text-center font-mono leading-tight">${headerText}</th>`;
@@ -943,7 +1169,7 @@ async function renderReports() {
     } else {
       const sortedMatrixAlumnos = sortStudentsAlphabetically(grp.alumnos);
       sortedMatrixAlumnos.forEach((st, idx) => {
-        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td><td class="p-3 font-semibold text-slate-900">${st.nombre}</td><td class="p-3 font-mono text-slate-500">${st.matricula}</td>`;
+        let tr = `<tr class="hover:bg-cream-50 transition"><td class="p-3 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td><td class="p-3 font-semibold text-slate-900">${escapeHtml(st.nombre)}</td><td class="p-3 font-mono text-slate-500">${escapeHtml(st.matricula)}</td>`;
         let attCount = 0;
 
         chronologicalSessions.forEach(s => {
@@ -980,20 +1206,21 @@ async function renderReports() {
         tr.className = "hover:bg-cream-50 transition border-b border-cream-100";
         tr.innerHTML = `
           <td class="p-3.5 text-center border-r border-cream-100">
-            <input type="checkbox" value="${s.id}" onclick="toggleSingleSession()" class="chk-session w-4 h-4 rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500 cursor-pointer transition">
+            <input type="checkbox" value="${escapeHtml(s.id)}" onclick="toggleSingleSession()" class="chk-session w-4 h-4 rounded border-cream-300 text-cornflower-600 focus:ring-cornflower-500 cursor-pointer transition">
           </td>
           <td class="p-3.5">
-            <div class="font-bold text-slate-700">${fechaStr}</div>
-            <div class="text-[10px] font-mono text-slate-500 mt-0.5">Inicio: ${hrInicio} · Fin: ${hrFin}</div>
+            <div class="font-bold text-slate-700">${escapeHtml(fechaStr)}</div>
+            <div class="text-[10px] font-mono text-slate-500 mt-0.5">Inicio: ${escapeHtml(hrInicio)} · Fin: ${escapeHtml(hrFin)}</div>
           </td>
-          <td class="p-3.5 font-mono font-bold text-cornflower-700">${s.token_qr || '---'}</td>
-          <td class="p-3.5"><span class="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700 border border-olive-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}">${s.estado || 'cerrada'}</span></td>
+          <td class="p-3.5 font-mono font-bold text-cornflower-700">${escapeHtml(s.token_qr || '---')}</td>
+          <td class="p-3.5"><span class="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${s.estado === 'activa' ? 'bg-olive-100 text-olive-700 border border-olive-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}">${escapeHtml(s.estado || 'cerrada')}</span></td>
           <td class="p-3.5 text-right">
-            <button onclick="deleteSessionFromSupabase('${s.id}')" class="px-3 py-1 bg-sangria-50 hover:bg-sangria-100 text-sangria-600 font-bold border border-sangria-200 rounded-lg text-[11px] transition">
+            <button type="button" data-action="delete-session" class="px-3 py-1 bg-sangria-50 hover:bg-sangria-100 text-sangria-600 font-bold border border-sangria-200 rounded-lg text-[11px] transition">
               <i class="fa-solid fa-trash-can mr-1"></i> Borrar
             </button>
           </td>
         `;
+        tr.querySelector('[data-action="delete-session"]')?.addEventListener('click', () => deleteSessionFromSupabase(s.id));
         sessBody.appendChild(tr);
       });
     }
@@ -1230,7 +1457,8 @@ async function fetchLiveAttendancesFromSupabase() {
   } catch(e) { console.error("Error sincronizando lista:", e); }
 }
 
-async function stopClassSession() {
+async function stopClassSession(options = {}) {
+  const { showSummary = true } = options || {};
   state.sessionActive = false;
   clearInterval(state.timerInterval);
   stopAttendanceCodeClock();
@@ -1295,7 +1523,7 @@ async function stopClassSession() {
   if (sumPres) sumPres.innerText = cPres;
   if (sumFalt) sumFalt.innerText = cFalt;
   if (sumPct) sumPct.innerText = `${pct}%`;
-  if (modalSum) modalSum.classList.remove('hidden');
+  if (modalSum && showSummary) modalSum.classList.remove('hidden');
 
   renderLiveList();
 }
@@ -1350,22 +1578,24 @@ function renderLiveList() {
       tr.innerHTML = `
         <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
         <td class="p-3.5 font-semibold text-slate-900">
-          ${st.nombre}
+          ${escapeHtml(st.nombre)}
           ${st.sospechoso ? '<i class="fa-solid fa-triangle-exclamation text-amber-500 ml-1" title="Alerta GPS"></i>' : ''}
         </td>
-        <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
-        <td class="p-3.5 font-mono text-slate-700">${st.hora}</td>
+        <td class="p-3.5 font-mono text-slate-500">${escapeHtml(st.matricula)}</td>
+        <td class="p-3.5 font-mono text-slate-700">${escapeHtml(st.hora)}</td>
         <td class="p-3.5">
           <span class="px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase ${badgeStyle}">
-            ${st.estado}
+            ${escapeHtml(st.estado)}
           </span>
         </td>
         <td class="p-3.5 text-right">
-          <button onclick="manualSetAttendance('${st.id}', '${st.estado === 'presente' ? 'falta' : 'presente'}')" class="px-3 py-1 bg-cornflower-50 hover:bg-cornflower-100 text-cornflower-700 border border-cornflower-200 rounded-lg text-[10px] font-bold transition">
+          <button type="button" data-action="toggle-attendance" class="px-3 py-1 bg-cornflower-50 hover:bg-cornflower-100 text-cornflower-700 border border-cornflower-200 rounded-lg text-[10px] font-bold transition">
             <i class="fa-solid fa-repeat mr-1"></i> ${st.estado === 'presente' ? 'Marcar Falta' : 'Marcar Presente'}
           </button>
         </td>
       `;
+      const nextStatus = st.estado === 'presente' ? 'falta' : 'presente';
+      tr.querySelector('[data-action="toggle-attendance"]')?.addEventListener('click', () => manualSetAttendance(st.id, nextStatus));
       tbody.appendChild(tr);
     });
   }
@@ -1443,18 +1673,22 @@ function renderManagementView() {
     card.innerHTML = `
       <div class="flex justify-between items-start">
         <div class="flex-1">
-          <span class="text-xs font-mono font-bold text-cornflower-700 bg-cornflower-100 px-2.5 py-1 rounded-md uppercase border border-cornflower-200">${g.codigo}</span>
-          <h4 class="font-display font-bold text-sm text-slate-900 mt-2">${g.materia}</h4>
-          <p class="text-xs text-slate-500">${g.grupo} · ${(g.alumnos || []).length} Alumnos inscritos</p>
+          <span class="text-xs font-mono font-bold text-cornflower-700 bg-cornflower-100 px-2.5 py-1 rounded-md uppercase border border-cornflower-200">${escapeHtml(g.codigo)}</span>
+          <h4 class="font-display font-bold text-sm text-slate-900 mt-2">${escapeHtml(g.materia)}</h4>
+          <p class="text-xs text-slate-500">${escapeHtml(g.grupo)} · ${(g.alumnos || []).length} Alumnos inscritos</p>
         </div>
         <div class="flex items-center space-x-2">
           ${isSelected ? '<i class="fa-solid fa-circle-check text-cornflower-500 text-lg"></i>' : ''}
-          <button onclick="event.stopPropagation(); deleteGroupFromSupabase('${g.id}', '${g.materia}')" class="text-sangria-400 hover:text-sangria-600 p-1.5 rounded-lg hover:bg-sangria-50 transition" title="Eliminar Materia">
+          <button type="button" data-action="delete-group" aria-label="Eliminar materia" class="text-sangria-400 hover:text-sangria-600 p-1.5 rounded-lg hover:bg-sangria-50 transition" title="Eliminar Materia">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
       </div>
     `;
+    card.querySelector('[data-action="delete-group"]')?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      deleteGroupFromSupabase(g.id, g.materia);
+    });
     container.appendChild(card);
   });
 
@@ -1472,7 +1706,7 @@ function renderManagementView() {
     if (!selected.alumnos || selected.alumnos.length === 0) {
       rosterTbody.innerHTML = `
         <tr>
-          <td colspan="5" class="p-4 text-center text-slate-400 font-medium">Aún no hay alumnos. Comparte el código <b>${selected.codigo}</b> o presiona "Inscribir Alumno Existente".</td>
+          <td colspan="5" class="p-4 text-center text-slate-400 font-medium">Aún no hay alumnos. Comparte el código <b>${escapeHtml(selected.codigo)}</b> o presiona "Inscribir Alumno Existente".</td>
         </tr>
       `;
     } else {
@@ -1482,18 +1716,16 @@ function renderManagementView() {
         tr.className = "hover:bg-cream-50 transition";
         tr.innerHTML = `
           <td class="p-3.5 font-mono text-slate-400 text-xs font-bold text-center">${idx + 1}</td>
-          <td class="p-3.5 font-semibold text-slate-900">${st.nombre}</td>
-          <td class="p-3.5 font-mono text-slate-500">${st.matricula}</td>
-          <td class="p-3.5 text-slate-500">${st.email || 'N/A'}</td>
+          <td class="p-3.5 font-semibold text-slate-900">${escapeHtml(st.nombre)}</td>
+          <td class="p-3.5 font-mono text-slate-500">${escapeHtml(st.matricula)}</td>
+          <td class="p-3.5 text-slate-500">${escapeHtml(st.email || 'N/A')}</td>
           <td class="p-3.5 text-right space-x-1">
-            <button onclick="openModalResetPass('${st.id}', '${st.nombre}')" class="text-amber-600 hover:text-amber-800 p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 transition" title="Restablecer Clave">
-              <i class="fa-solid fa-key text-xs"></i>
-            </button>
-            <button onclick="removeStudentFromGroup('${st.id}')" class="text-sangria-500 hover:text-sangria-700 p-1.5 rounded-lg bg-sangria-50 hover:bg-sangria-100 transition" title="Dar de Baja">
+            <button type="button" data-action="remove-student" aria-label="Dar de baja del grupo" class="text-sangria-500 hover:text-sangria-700 p-1.5 rounded-lg bg-sangria-50 hover:bg-sangria-100 transition" title="Dar de Baja">
               <i class="fa-solid fa-user-minus text-xs"></i>
             </button>
           </td>
         `;
+        tr.querySelector('[data-action="remove-student"]')?.addEventListener('click', () => removeStudentFromGroup(st.id));
         rosterTbody.appendChild(tr);
       });
     }
@@ -1615,26 +1847,6 @@ async function enrollSelectedStudentDirectly() {
   renderManagementView();
 }
 
-function openModalResetPass(studentId, studentName) {
-  state.resetStudentTargetId = studentId;
-  const txtName = document.getElementById('txtResetStudentName');
-  if (txtName) txtName.innerText = `Clave: ${studentName}`;
-  document.getElementById('modalResetPass')?.classList.remove('hidden');
-}
-
-function closeModalResetPass() {
-  document.getElementById('modalResetPass')?.classList.add('hidden');
-  state.resetStudentTargetId = null;
-}
-
-async function saveResetStudentPassword() {
-  const newPass = document.getElementById('inputNewResetPass')?.value.trim();
-  if (!newPass) return showToast("Ingresa la nueva clave.", "warning");
-
-  showToast("Clave del alumno actualizada.", "success");
-  closeModalResetPass();
-}
-
 async function removeStudentFromGroup(studentId) {
   if (state.supabaseClient && state.selectedGroupId) {
     try {
@@ -1651,115 +1863,6 @@ async function removeStudentFromGroup(studentId) {
     selected.alumnos = selected.alumnos.filter(a => a.id !== studentId);
     renderManagementView();
     showToast("Alumno removido del grupo.", "info");
-  }
-}
-
-async function renderStudentPortal() {
-  const student = state.currentUser;
-  if (!student) return;
-
-  const txtName = document.getElementById('txtStudentName');
-  const txtMat = document.getElementById('txtStudentMatricula');
-  const txtAv = document.getElementById('txtStudentAvatar');
-
-  if (txtName) txtName.innerText = student.name || student.matricula;
-  if (txtMat) txtMat.innerText = `ID / Matrícula: ${student.matricula || student.email}`;
-  if (txtAv) txtAv.innerText = (student.name || 'AL').split(' ').map(n=>n[0]).slice(0,2).join('');
-
-  const enrolledGroups = (state.groups || []).filter(g => g.alumnos && g.alumnos.some(a => a.id === student.id));
-  const container = document.getElementById('studentEnrolledGroupsList');
-  if (container) {
-    container.innerHTML = '';
-
-    let dbUserAsist = [];
-    let dbSessions = [];
-    if (state.supabaseClient) {
-      const { data: aData } = await state.supabaseClient.from('asistencias').select('*').eq('alumno_id', student.id);
-      const { data: sData } = await state.supabaseClient.from('sesiones').select('*');
-      dbUserAsist = aData || [];
-      dbSessions = sData || [];
-    }
-
-    if (enrolledGroups.length === 0) {
-      container.innerHTML = `<div class="p-4 bg-cream-50 rounded-2xl text-center text-xs text-slate-500 border border-cream-200">No estás inscrito en materias. Presiona <b>"Unirme a una materia"</b> e ingresa el código.</div>`;
-    } else {
-      enrolledGroups.forEach(g => {
-        const groupSessions = dbSessions.filter(s => s.grupo_id === g.id);
-        const userGroupAsist = dbUserAsist.filter(a => groupSessions.some(s => s.id === a.sesion_id) && a.estado === 'presente');
-        const totalSess = groupSessions.length;
-        const userAtt = userGroupAsist.length;
-        const pct = totalSess > 0 ? Math.round((userAtt / totalSess) * 100) : 100;
-
-        const div = document.createElement('div');
-        div.className = "p-3 bg-cream-50 rounded-2xl border border-cream-200 flex justify-between items-center text-xs font-semibold text-slate-800";
-        div.innerHTML = `
-          <div>
-            <p class="font-bold text-slate-900">${g.materia}</p>
-            <p class="text-[10px] text-slate-500 font-normal">${g.grupo} · Código: ${g.codigo}</p>
-            <p class="text-[10px] text-cornflower-600 font-bold mt-0.5">${userAtt} de ${totalSess} clases asistidas (${pct}%)</p>
-          </div>
-          <span class="px-2.5 py-1 bg-cornflower-100 text-cornflower-700 rounded-lg text-[10px] font-bold">Inscrito</span>
-        `;
-        container.appendChild(div);
-      });
-    }
-
-    const historyTbody = document.getElementById('tblStudentHistoryBody');
-    if (historyTbody) {
-      historyTbody.innerHTML = '';
-      if (dbSessions.length === 0) {
-        historyTbody.innerHTML = `<tr><td colspan="3" class="p-3 text-center text-slate-400">Sin clases registradas aún.</td></tr>`;
-      } else {
-        dbSessions.forEach(sess => {
-          const grp = (state.groups || []).find(g => g.id === sess.grupo_id);
-          if (grp && grp.alumnos && grp.alumnos.some(a => a.id === student.id)) {
-            const asist = dbUserAsist.find(a => a.sesion_id === sess.id);
-            const wasPresent = asist && asist.estado === 'presente';
-            const dt = new Date(sess.fecha || sess.creado_en).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-            const tr = document.createElement('tr');
-            tr.className = "hover:bg-cream-50 transition";
-            tr.innerHTML = `
-              <td class="p-2.5 font-mono text-slate-600">${dt}</td>
-              <td class="p-2.5 font-semibold text-slate-900">${grp.materia}</td>
-              <td class="p-2.5 text-center font-bold">${wasPresent ? '<span class="text-olive-600">✔️ Presente</span>' : '<span class="text-sangria-600">❌ Falta</span>'}</td>
-            `;
-            historyTbody.appendChild(tr);
-          }
-        });
-      }
-    }
-  }
-
-  const activeClass = enrolledGroups.find(g => g.id === state.selectedGroupId && state.sessionActive);
-  const actionBox = document.getElementById('studentActionBox');
-  const inactiveNotice = document.getElementById('studentInactiveNotice');
-  const successBox = document.getElementById('studentSuccessBox');
-
-  if (activeClass && state.sessionActive) {
-    const studentRecord = activeClass.alumnos.find(a => a.id === student.id);
-
-    if (studentRecord && studentRecord.estado === 'presente') {
-      if (actionBox) actionBox.classList.add('hidden');
-      if (inactiveNotice) inactiveNotice.classList.add('hidden');
-      if (successBox) successBox.classList.remove('hidden');
-      const txtTime = document.getElementById('txtSuccessTime');
-      if (txtTime) txtTime.innerText = `Hora: ${studentRecord.hora} · Ubicación Verificada`;
-    } else {
-      if (actionBox) actionBox.classList.remove('hidden');
-      if (inactiveNotice) inactiveNotice.classList.add('hidden');
-      if (successBox) successBox.classList.add('hidden');
-
-      const txtActName = document.getElementById('txtActiveClassName');
-      const txtActGrp = document.getElementById('txtActiveClassGroup');
-      if (txtActName) txtActName.innerText = activeClass.materia;
-      if (txtActGrp) txtActGrp.innerText = `${activeClass.grupo} · Sesión Activa`;
-      requestStudentLiveGpsPreview();
-    }
-  } else {
-    if (actionBox) actionBox.classList.add('hidden');
-    if (successBox) successBox.classList.add('hidden');
-    if (inactiveNotice) inactiveNotice.classList.remove('hidden');
   }
 }
 
@@ -1844,14 +1947,15 @@ function setStudentGpsUi(status, message, type = 'warning') {
   txtStatus.innerText = message;
   txtStatus.className = classes[type] || classes.warning;
 
-  const enabled = status === 'verified';
+  // Mientras se guarda una asistencia, la verificación de GPS no debe reactivar el botón.
+  const enabled = status === 'verified' && !state.attendanceSubmitting;
   btn.disabled = !enabled;
   btn.classList.toggle('opacity-50', !enabled);
   btn.classList.toggle('cursor-not-allowed', !enabled);
   btn.setAttribute('aria-disabled', String(!enabled));
 
   state.gpsVerification.status = status;
-  state.gpsVerification.verified = enabled;
+  state.gpsVerification.verified = status === 'verified';
 }
 
 function getGeolocationErrorMessage(error) {
@@ -2002,97 +2106,220 @@ function requestStudentLiveGpsPreview() {
   verifyStudentLocation({ showToastOnError: false });
 }
 
-async function studentRegisterAttendance() {
-  await closeExpiredActiveSessions();
+// --- REGISTRO DE ASISTENCIA DEL ALUMNO ---
+// Las reglas (código, GPS, sesión activa) no cambian aquí; solo cómo se informa el resultado.
 
-  if (!state.sessionActive || !state.sessionId) {
-    return showToast('El pase de lista no está activo o ha sido cerrado por el profesor.', 'warning');
-  }
-
-  const student = state.currentUser;
-
-  const attendanceCodeInput = document.getElementById('inputAttendanceCode');
-  const enteredAttendanceCode = attendanceCodeInput ? attendanceCodeInput.value : '';
-  if (!validateAttendanceCode(enteredAttendanceCode)) {
-    if (attendanceCodeInput) {
-      attendanceCodeInput.value = '';
-      attendanceCodeInput.focus();
-    }
-    return showToast('El código del salón es incorrecto o acaba de cambiar. Mira nuevamente la pantalla del profesor.', 'error');
-  }
-
-  const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
-  if (!grp) return;
-
-  const verificationAgeMs = Date.now() - Number(state.gpsVerification.checkedAt || 0);
-
-  const hasRecentValidVerification =
-    state.gpsVerification.verified &&
-    verificationAgeMs >= 0 &&
-    verificationAgeMs <= 30000;
-
-  let verified = hasRecentValidVerification;
-
-  if (!verified) {
-    verified = await verifyStudentLocation({
-      showToastOnError: true
-    });
-  }
-
-  if (!verified) return;
-
-  let st = (grp.alumnos || []).find(a => a.id === student.id);
-  if (!st) {
-    st = {
-      id: student.id,
-      nombre: student.name,
-      matricula: student.matricula,
-      email: student.email,
-      estado: 'falta',
-      hora: '--:--',
-      deviceId: '-',
-      sospechoso: false
-    };
-    if (!grp.alumnos) grp.alumnos = [];
-    grp.alumnos.push(st);
-  }
-
-  await completeStudentRegistration(st, false);
+function setStudentAttendanceError(message) {
+  const box = document.getElementById('studentAttendanceError');
+  if (!box) return;
+  box.textContent = message || '';
+  box.classList.toggle('hidden', !message);
 }
 
+function setStudentAttendanceBusy(busy) {
+  state.attendanceSubmitting = busy;
+  const btn = document.getElementById('btnStudentRegister');
+  if (!btn) return;
+
+  if (!btn.dataset.idleHtml) btn.dataset.idleHtml = btn.innerHTML;
+
+  if (busy) {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.setAttribute('aria-disabled', 'true');
+    btn.classList.add('opacity-50', 'cursor-not-allowed');
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Guardando…</span>';
+  } else {
+    btn.removeAttribute('aria-busy');
+    btn.innerHTML = btn.dataset.idleHtml;
+    // Restaurar según el último estado de GPS conocido.
+    const enabled = state.gpsVerification.status === 'verified';
+    btn.disabled = !enabled;
+    btn.setAttribute('aria-disabled', String(!enabled));
+    btn.classList.toggle('opacity-50', !enabled);
+    btn.classList.toggle('cursor-not-allowed', !enabled);
+  }
+}
+
+function isNetworkError(err) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const msg = String(err?.message || err || '');
+  return /failed to fetch|networkerror|network request failed|load failed/i.test(msg);
+}
+
+function getAttendanceSaveErrorMessage(err) {
+  if (isNetworkError(err)) {
+    return 'No se pudo guardar tu asistencia porque no hay conexión. Revisa tu internet e inténtalo de nuevo.';
+  }
+  if (err?.code === '42501') {
+    return 'No se pudo guardar tu asistencia por falta de permisos. Avisa a tu profesor.';
+  }
+  return 'No se pudo guardar tu asistencia. Inténtalo de nuevo; si el problema continúa, avisa a tu profesor.';
+}
+
+// Tras un error de duplicado, confirma en la base de datos si el registro ya existe.
+async function attendanceAlreadySaved(sessionId, studentId) {
+  try {
+    const { data, error } = await state.supabaseClient
+      .from('asistencias')
+      .select('id, estado, fecha_registro')
+      .eq('sesion_id', sessionId)
+      .eq('alumno_id', studentId)
+      .limit(1);
+    if (error || !Array.isArray(data) || data.length === 0) return null;
+    return data[0];
+  } catch (e) {
+    return null;
+  }
+}
+
+async function studentRegisterAttendance() {
+  if (state.attendanceSubmitting) return;
+  setStudentAttendanceError('');
+  setStudentAttendanceBusy(true);
+
+  try {
+    await closeExpiredActiveSessions();
+
+    if (!state.sessionActive || !state.sessionId) {
+      const msg = 'El pase de lista no está activo o ha sido cerrado por el profesor.';
+      setStudentAttendanceError(msg);
+      return showToast(msg, 'warning');
+    }
+
+    const student = state.currentUser;
+    if (!student) return;
+
+    const attendanceCodeInput = document.getElementById('inputAttendanceCode');
+    const enteredAttendanceCode = attendanceCodeInput ? attendanceCodeInput.value : '';
+    if (!validateAttendanceCode(enteredAttendanceCode)) {
+      if (attendanceCodeInput) {
+        attendanceCodeInput.value = '';
+        attendanceCodeInput.focus();
+      }
+      const msg = 'El código del salón es incorrecto o acaba de cambiar. Mira nuevamente la pantalla del profesor.';
+      setStudentAttendanceError(msg);
+      return showToast(msg, 'error');
+    }
+
+    const grp = (state.groups || []).find(g => g.id === state.selectedGroupId);
+    if (!grp) return;
+
+    const verificationAgeMs = Date.now() - Number(state.gpsVerification.checkedAt || 0);
+
+    const hasRecentValidVerification =
+      state.gpsVerification.verified &&
+      verificationAgeMs >= 0 &&
+      verificationAgeMs <= 30000;
+
+    let verified = hasRecentValidVerification;
+
+    if (!verified) {
+      verified = await verifyStudentLocation({
+        showToastOnError: true
+      });
+    }
+
+    if (!verified) return;
+
+    let st = (grp.alumnos || []).find(a => a.id === student.id);
+    if (!st) {
+      st = {
+        id: student.id,
+        nombre: student.name,
+        matricula: student.matricula,
+        email: student.email,
+        estado: 'falta',
+        hora: '--:--',
+        deviceId: '-',
+        sospechoso: false
+      };
+      if (!grp.alumnos) grp.alumnos = [];
+      grp.alumnos.push(st);
+    }
+
+    await completeStudentRegistration(st, false);
+  } finally {
+    setStudentAttendanceBusy(false);
+  }
+}
+
+// Devuelve true solo si el servidor confirmó el guardado.
 async function completeStudentRegistration(st, isSuspect) {
   const deviceId = 'CELL-' + Math.floor(Math.random() * 800 + 100);
+  const sessionId = state.sessionId;
 
+  if (!state.supabaseClient || !sessionId) {
+    const msg = 'No hay conexión con el sistema. Recarga la página e inténtalo de nuevo.';
+    setStudentAttendanceError(msg);
+    showToast(msg, 'error');
+    return false;
+  }
+
+  let saved = false;
+  let savedAt = new Date();
+  let alreadyExisted = false;
+
+  try {
+    const { error } = await state.supabaseClient
+      .from('asistencias')
+      .insert([{
+        sesion_id: sessionId,
+        alumno_id: st.id,
+        estado: 'presente',
+        device_id: deviceId,
+        es_sospechoso: isSuspect
+      }]);
+
+    if (!error) {
+      saved = true;
+    } else if (error.code === '23505') {
+      // Registro duplicado: solo se confirma si la base de datos muestra una asistencia "presente".
+      const existing = await attendanceAlreadySaved(sessionId, st.id);
+      if (existing && (existing.estado || 'presente') === 'presente') {
+        saved = true;
+        alreadyExisted = true;
+        if (existing.fecha_registro) savedAt = new Date(existing.fecha_registro);
+      } else {
+        console.error('Error guardando asistencia (duplicado sin registro visible):', error);
+      }
+    } else {
+      console.error('Error guardando asistencia:', error);
+      const msg = getAttendanceSaveErrorMessage(error);
+      setStudentAttendanceError(msg);
+      showToast(msg, 'error');
+      return false;
+    }
+  } catch (e) {
+    console.error('Error guardando asistencia:', e);
+    const msg = getAttendanceSaveErrorMessage(e);
+    setStudentAttendanceError(msg);
+    showToast(msg, 'error');
+    return false;
+  }
+
+  if (!saved) {
+    const msg = getAttendanceSaveErrorMessage(null);
+    setStudentAttendanceError(msg);
+    showToast(msg, 'error');
+    return false;
+  }
+
+  // Solo aquí, con la respuesta del servidor, se marca como presente.
   st.estado = 'presente';
-  st.hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  st.hora = savedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   st.deviceId = deviceId;
   st.sospechoso = isSuspect;
 
-  if (state.supabaseClient && state.sessionId) {
-    try {
-      const { error } = await state.supabaseClient
-        .from('asistencias')
-        .insert([{
-          sesion_id: state.sessionId,
-          alumno_id: st.id,
-          estado: 'presente',
-          device_id: deviceId,
-          es_sospechoso: isSuspect
-        }]);
-
-      if (error) {
-        showToast(`Aviso Supabase: ${error.message}`, 'warning');
-      } else {
-        showToast('¡Asistencia confirmada y guardada!', 'success');
-      }
-    } catch(e) { console.error('Error guardando asistencia:', e); }
-  }
+  setStudentAttendanceError('');
+  showToast(alreadyExisted ? 'Tu asistencia ya estaba registrada.' : 'Asistencia registrada.', 'success');
 
   const attendanceCodeInput = document.getElementById('inputAttendanceCode');
   if (attendanceCodeInput) attendanceCodeInput.value = '';
 
   renderStudentPortal();
   renderLiveList();
+  return true;
 }
 
 async function switchReportSubTab(sub) {
@@ -2183,7 +2410,6 @@ function sortStudentsAlphabetically(students) {
   });
 }
 
-function toggleGpsModal(show) { document.getElementById('gpsConfigModal')?.classList.toggle('hidden', !show); }
 
 async function detectCurrentLocationForTeacher() {
   if (!("geolocation" in navigator)) {
@@ -2417,15 +2643,16 @@ async function renderStudentPortal() {
         div.className = "p-3.5 bg-white rounded-2xl border border-cream-200 flex justify-between items-center text-xs shadow-sm";
         div.innerHTML = `
           <div>
-            <p class="font-bold text-slate-900 text-sm">${g.materia}</p>
-            <p class="text-[11px] text-slate-500 font-normal">${g.grupo} · Código: ${g.codigo}</p>
+            <p class="font-bold text-slate-900 text-sm">${escapeHtml(g.materia)}</p>
+            <p class="text-[11px] text-slate-500 font-normal">${escapeHtml(g.grupo)} · Código: ${escapeHtml(g.codigo)}</p>
             <p class="text-[11px] text-cornflower-600 font-bold mt-1">${userAtt} de ${totalSess} clases (${pct}%)</p>
           </div>
-          <button onclick="unenrollStudentFromGroup('${g.id}', '${g.materia}')" class="px-2.5 py-1.5 bg-sangria-50 hover:bg-sangria-100 text-sangria-600 rounded-xl text-[11px] font-bold border border-sangria-200 transition flex items-center space-x-1" title="Dar de baja materia">
+          <button type="button" data-action="unenroll" class="px-2.5 py-1.5 bg-sangria-50 hover:bg-sangria-100 text-sangria-600 rounded-xl text-[11px] font-bold border border-sangria-200 transition flex items-center space-x-1" title="Dar de baja materia">
             <i class="fa-solid fa-trash-can text-[10px]"></i>
             <span>Baja</span>
           </button>
         `;
+        div.querySelector('[data-action="unenroll"]')?.addEventListener('click', () => unenrollStudentFromGroup(g.id, g.materia));
         container.appendChild(div);
       });
     }
@@ -2446,8 +2673,8 @@ async function renderStudentPortal() {
             const tr = document.createElement('tr');
             tr.className = "hover:bg-cream-50 transition border-b border-cream-100";
             tr.innerHTML = `
-              <td class="p-2.5 font-mono text-slate-600">${dt}</td>
-              <td class="p-2.5 font-semibold text-slate-900">${grp.materia}</td>
+              <td class="p-2.5 font-mono text-slate-600">${escapeHtml(dt)}</td>
+              <td class="p-2.5 font-semibold text-slate-900">${escapeHtml(grp.materia)}</td>
               <td class="p-2.5 text-center font-bold">${wasPresent ? '<span class="text-olive-600">✔️ Presente</span>' : '<span class="text-sangria-600">❌ Falta</span>'}</td>
             `;
             historyTbody.appendChild(tr);
@@ -2712,10 +2939,17 @@ function downloadCSV(type) {
 
   let csvContent = "\uFEFF"; // Obliga a Excel a leer acentos y eñes
   const cleanMateriaName = grp.materia.replace(/[^a-z0-9]/gi, '_');
-  let fileName = `${grp.grupo}.csv`;
+  // El nombre del grupo no debe introducir caracteres no válidos en el nombre del archivo.
+  const cleanGroupName = String(grp.grupo || 'grupo').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'grupo';
+  let fileName = `${cleanGroupName}.csv`;
 
-  // Helper para que no se rompan las comas en los nombres de alumnos
-  const escapeCSV = (str) => `"${String(str).replace(/"/g, '""')}"`;
+  // Comillas para que no se rompan las comas, y un apóstrofo inicial en celdas que empiezan
+  // por = + - @ tabulador o salto de línea para que Excel no las interprete como fórmulas.
+  const escapeCSV = (value) => {
+    let text = String(value ?? '');
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  };
 
   if (type === 'acumulado') {
     fileName = `ResumenAcumulado_${cleanMateriaName}_${fileName}`;

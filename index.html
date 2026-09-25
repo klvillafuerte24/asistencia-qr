@@ -130,6 +130,8 @@
         </div>
       </div>
 
+      <p id="authLinkNotice" role="alert" class="hidden text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3"></p>
+
       <div class="app-card p-6 space-y-5">
         <div class="flex p-1 bg-cream-100 rounded-2xl border border-cream-200 text-xs font-bold text-slate-600">
           <button id="btnRoleDocente" type="button" onclick="switchAuthRole('profesor')" class="flex-1 py-2.5 rounded-xl bg-white text-cornflower-700 shadow-sm transition flex items-center justify-center space-x-2 font-bold">
@@ -551,7 +553,9 @@
         <p class="text-[10px] text-slate-500">Escribe el número de 4 dígitos que aparece junto al QR.</p>
       </div>
 
-      <button id="btnStudentRegister" onclick="studentRegisterAttendance()" disabled class="opacity-50 cursor-not-allowed w-full py-4 bg-cornflower-500 hover:bg-cornflower-600 text-white font-extrabold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
+      <p id="studentAttendanceError" role="alert" aria-live="assertive" class="hidden text-left text-xs font-semibold text-sangria-600 bg-sangria-100 border border-sangria-200 rounded-xl px-3 py-2"></p>
+
+      <button id="btnStudentRegister" type="button" onclick="studentRegisterAttendance()" disabled class="opacity-50 cursor-not-allowed w-full py-4 bg-cornflower-500 hover:bg-cornflower-600 text-white font-extrabold rounded-2xl text-xs uppercase tracking-wider transition active:scale-95 shadow-pill flex items-center justify-center space-x-2">
         <i class="fa-solid fa-check"></i>
         <span>REGISTRAR MI ASISTENCIA</span>
       </button>
@@ -763,25 +767,6 @@
       <div class="flex space-x-2 pt-2">
         <button onclick="enrollSelectedStudentDirectly()" class="flex-1 py-3 bg-cornflower-500 hover:bg-cornflower-600 text-white font-bold rounded-2xl text-xs shadow-pill transition">Inscribir al Grupo</button>
         <button onclick="closeModalAddRegisteredStudent()" class="py-3 px-4 bg-cream-100 text-slate-600 font-semibold rounded-2xl text-xs">Cancelar</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="modalResetPass" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-cream-200 text-center">
-      <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl">
-        <i class="fa-solid fa-key"></i>
-      </div>
-      <div>
-        <h3 id="txtResetStudentName" class="font-display font-bold text-sm text-slate-900">Restablecer Contraseña</h3>
-        <p class="text-xs text-slate-500 mt-1">Ingresa la nueva clave para el alumno.</p>
-      </div>
-      <div>
-        <input id="inputNewResetPass" type="password" placeholder="Nueva clave" class="w-full bg-cream-50 border border-cream-300 rounded-2xl px-3.5 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-cornflower-500">
-      </div>
-      <div class="flex space-x-2">
-        <button onclick="saveResetStudentPassword()" class="flex-1 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-2xl text-xs shadow-pill transition">Guardar Clave</button>
-        <button onclick="closeModalResetPass()" class="py-3 px-4 bg-cream-100 text-slate-600 font-semibold rounded-2xl text-xs">Cancelar</button>
       </div>
     </div>
   </div>
