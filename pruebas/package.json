@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@supabase/supabase-js": "^2.117.2",
+    "jsdom": "^24.1.3"
+  }
+}
